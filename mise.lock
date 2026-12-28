@@ -239,6 +239,10 @@ provenance = "github-attestations"
 [[tools.cargo-insta]]
 version = "1.48.0"
 backend = "aqua:mitsuhiko/insta"
+unsupported_platforms = [
+    "linux-arm64",
+    "linux-arm64-musl",
+]
 
 [tools.cargo-insta."platforms.linux-x64"]
 checksum = "sha256:703aa7d151ae59cac0bf8e7c2c27da4aca8070f3cb178f624ae10621ef77f5f5"

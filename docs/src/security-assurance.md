@@ -164,18 +164,18 @@ For applications needing stronger guarantees:
 
 ## 8. Supply Chain Security
 
-| Measure             | Implementation                                                                        |
-| ------------------- | ------------------------------------------------------------------------------------- |
-| Dependency auditing | `cargo audit` and `cargo deny` run daily in CI                                        |
-| Dependency updates  | Dependabot configured for weekly automated PRs (cargo, github-actions, devcontainers) |
-| Pinned toolchain    | Rust stable via mise                                                                  |
-| Reproducible builds | `Cargo.lock` and `mise.lock` committed                                                |
-| SBOM generation     | `cargo-cyclonedx` produces CycloneDX SBOM attached to GitHub Releases                 |
-| Build provenance    | Sigstore attestation of the crate tarball (`cargo package` output)                    |
-| CI integrity        | All GitHub Actions pinned to SHA hashes                                               |
-| Code review         | Required on all PRs                                                                   |
-| OSSF Scorecard      | Weekly supply-chain assessment with SARIF upload to GitHub code-scanning              |
-| Banned dependencies | `cargo deny` blocks `openssl`, `git2`, `cmake`, `libssh2-sys`, unknown registries     |
+| Measure             | Implementation                                                                    |
+| ------------------- | --------------------------------------------------------------------------------- |
+| Dependency auditing | `cargo audit` and `cargo deny` run daily in CI                                    |
+| Dependency updates  | Dependabot configured for weekly automated PRs (cargo, github-actions)            |
+| Pinned toolchain    | Rust stable via mise                                                              |
+| Reproducible builds | `Cargo.lock` and `mise.lock` committed                                            |
+| SBOM generation     | `cargo-cyclonedx` produces CycloneDX SBOM attached to GitHub Releases             |
+| Build provenance    | Sigstore attestation of the crate tarball (`cargo package` output)                |
+| CI integrity        | All GitHub Actions pinned to SHA hashes                                           |
+| Code review         | Required on all PRs                                                               |
+| OSSF Scorecard      | Weekly supply-chain assessment with SARIF upload to GitHub code-scanning          |
+| Banned dependencies | `cargo deny` blocks `openssl`, `git2`, `cmake`, `libssh2-sys`, unknown registries |
 
 **Note**: `cargo-auditable` is not applicable -- it embeds dependency metadata in ELF/PE binaries, which do not exist for a library crate. SBOM and provenance attestation cover the equivalent supply chain visibility.
 
