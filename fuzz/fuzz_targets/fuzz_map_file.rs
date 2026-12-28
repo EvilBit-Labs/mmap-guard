@@ -19,14 +19,10 @@ fuzz_target!(|data: &[u8]| {
         return; // I/O failure on temp file — not interesting
     }
 
-    match map_file(tmp.path()) {
-        Ok(mapped) => {
-            // Round-trip integrity: mapped bytes must equal what we wrote.
-            assert_eq!(&*mapped, data, "round-trip mismatch");
-        }
-        // No error is expected in this context: a fresh temp file has no lock
-        // contention, and an empty file loads as zero bytes. Any error
-        // indicates a bug or an environmental issue worth investigating.
-        Err(e) => panic!("unexpected error for {} input bytes: {e}", data.len()),
-    }
+    // No error is expected: a fresh temp file has no lock contention, and an
+    // empty file loads as zero bytes.
+    let mapped = map_file(tmp.path()).expect("map_file failed on a fresh temp file");
+
+    // Round-trip integrity: mapped bytes must equal what we wrote.
+    assert_eq!(&*mapped, data, "round-trip mismatch");
 });

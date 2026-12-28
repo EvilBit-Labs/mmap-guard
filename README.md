@@ -27,7 +27,7 @@ mmap-guard puts that one unsafe call in a single crate, so the testing and fuzzi
 - **Safe mmap construction** — wraps `memmap2::Mmap::map()` with pre-flight checks (advisory locking, empty file handling, permission errors)
 - **Advisory file locking** — acquires a shared advisory lock (via `fs4`) before mapping; returns `io::ErrorKind::WouldBlock` on lock contention
 - **Platform quirk mitigation** — documents and (where possible) mitigates SIGBUS/access violations from file truncation
-- **Unified read API** — returns `&[u8]` whether backed by mmap or a heap buffer (for stdin/non-seekable inputs)
+- **Unified read API** — returns `&[u8]` whether backed by mmap or a heap buffer (stdin, or an empty file)
 - **Zero unsafe for consumers** — exactly one `unsafe` block, fully documented with a `// SAFETY:` comment
 - **Minimal dependencies** — `memmap2` and `fs4` at runtime
 
@@ -75,6 +75,7 @@ graph TD
     load -->|other paths| map_file
     load_stdin["load_stdin(max_bytes)"] --> FileData
     map_file["map_file()"] --> unsafe["unsafe { Mmap::map() }"]
+    map_file -->|empty file| FileData
     unsafe --> FileData["FileData<br/>Deref&lt;Target=[u8]&gt;"]
     FileData --- Mapped["Mapped(Mmap, File)"]
     FileData --- Loaded["Loaded(Vec&lt;u8&gt;)"]

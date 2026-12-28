@@ -1,7 +1,7 @@
 //! Convenience functions for loading data from files or stdin.
 //!
 //! [`load`] is the recommended entry point for CLI tools that accept both file
-//! paths and piped input. It memory-maps regular files for zero-copy access and
+//! paths and piped input. It memory-maps non-empty regular files for zero-copy access and
 //! reads stdin into a heap buffer when the path is `"-"`.
 
 use std::io::{self, Read};
@@ -86,7 +86,7 @@ pub fn read_bounded<R: Read>(reader: &mut R, max_bytes: Option<usize>) -> io::Re
 /// Load data from a file path, using memory mapping when possible.
 ///
 /// When `path` is not `"-"`, it must point to a readable file; this delegates
-/// to [`map_file`] for zero-copy access.
+/// to [`map_file`], which maps a non-empty file for zero-copy access.
 ///
 /// Empty input is not an error from either source: an empty file and an empty
 /// stdin both return an empty [`FileData`]. Check `is_empty()` before indexing.
@@ -105,7 +105,7 @@ pub fn read_bounded<R: Read>(reader: &mut R, max_bytes: Option<usize>) -> io::Re
 /// | Permission denied | `PermissionDenied` (OS-native) |
 /// | Size is zero but the path is not an empty regular file | `InvalidInput` |
 /// | Advisory lock not immediately available | `WouldBlock` |
-/// | `mmap` syscall failure | OS-native kind |
+/// | Any other failure from [`map_file`] (lock, metadata, `mmap`) | OS-native kind |
 /// | Stdin read I/O error | OS-native kind |
 /// | Stdin input exceeds 1 GiB | `InvalidData` |
 ///

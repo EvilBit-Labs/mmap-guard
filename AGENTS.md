@@ -8,7 +8,7 @@ This file provides guidance to AI coding assistants when working with code in th
 
 `mmap-guard` is a Rust library that wraps `memmap2::Mmap::map()` behind a safe API, so downstream crates can use `#![forbid(unsafe_code)]` while still benefiting from zero-copy file access. See KICKOFF.md for the full design spec and API sketch.
 
-The core motivation is **isolation**: by centralizing the unsafe boundary in a single, focused crate, we can concentrate testing, fuzzing, and hardening efforts on that one point. This library should provide all reasonable protections against common mmap threats (SIGBUS from truncation, unmappable empty files, permission errors) so consumers don't have to reason about them.
+The core motivation is **isolation**: by centralizing the unsafe boundary in a single, focused crate, we can concentrate testing, fuzzing, and hardening efforts on that one point. This library should provide all reasonable protections against common mmap threats (SIGBUS from truncation, zero-size inputs, permission errors) so consumers don't have to reason about them.
 
 Key design constraints:
 

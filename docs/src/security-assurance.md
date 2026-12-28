@@ -44,7 +44,7 @@ mmap-guard is a safe wrapper around `memmap2::Mmap::map()` that isolates the sin
 | ---- | ------------------------------------------------------------------------ | ---------------- |
 | AV-1 | Crafted file triggers undefined behavior in the `unsafe` mmap call       | SR-1             |
 | AV-2 | Concurrent truncation causes SIGBUS (Unix) or access violation (Windows) | SR-1             |
-| AV-3 | Empty file causes panic in mapping                                       | SR-1, SR-5       |
+| AV-3 | Zero-size input reaches the mapping call or is misreported as empty      | SR-1, SR-5       |
 | AV-4 | TOCTOU race between stat check and mmap call                             | SR-5             |
 | AV-5 | Compromised dependency introduces unsafe code                            | SR-1, SR-2, SR-3 |
 
@@ -60,17 +60,20 @@ flowchart TD
     end
 
     subgraph mmap-guard["mmap-guard (Trusted Zone)"]
-        PF["Pre-flight Checks<br/>exists, lock, size, permissions"]
+        PF["Open<br/>exists, permissions"]
         AL["Advisory Locking<br/>fs4 try_lock_shared"]
+        SZ["Size Check<br/>empty file: Loaded; other zero-size: InvalidInput"]
         UB["Unsafe Boundary<br/>single Mmap::map() call"]
-        FD["FileData<br/>Mmap + File lifetime coupling"]
+        FD["FileData<br/>Mapped: Mmap + File; Loaded: Vec"]
     end
 
     FP -- "path" --> PF
     FC -- "file bytes" --> UB
     CP -- "filesystem ops" --> AL
-    PF -- "validated file" --> AL
-    AL -- "locked file" --> UB
+    PF -- "opened file" --> AL
+    AL -- "locked file" --> SZ
+    SZ -- "non-empty file" --> UB
+    SZ -- "empty buffer" --> FD
     UB -- "mapped region" --> FD
 
     style Untrusted fill:#4a1a1a,stroke:#ef5350,color:#e0e0e0,stroke-width:2px
@@ -89,7 +92,7 @@ All data crossing the trust boundary (file paths, file contents) is treated as u
 | **Open design**                 | Fully open source (Apache-2.0). Security does not depend on obscurity. All safety mechanisms are publicly documented.                                                                                                                                                                  |
 | **Separation of privilege**     | `map.rs` (unsafe boundary) and `load.rs` (convenience layer) are separate modules with distinct responsibilities.                                                                                                                                                                      |
 | **Least privilege**             | Read-only mappings only. No mutable or writable mappings are created. No write, execute, or network capabilities.                                                                                                                                                                      |
-| **Least common mechanism**      | No shared mutable state. Each `FileData` instance is independent with its own file descriptor and advisory lock.                                                                                                                                                                       |
+| **Least common mechanism**      | No shared mutable state. Each `FileData::Mapped` instance owns its own file descriptor and advisory lock; `Loaded` owns only its buffer.                                                                                                                                               |
 | **Psychological acceptability** | Standard `io::Result` error handling. Familiar `Deref<Target=[u8]>` API. Consumers treat `FileData` as `&[u8]` without caring about the backing storage.                                                                                                                               |
 
 ## 5. The Unsafe Boundary

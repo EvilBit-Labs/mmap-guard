@@ -44,7 +44,7 @@ pub enum FileData {
     /// compatibility.
     Mapped(Mmap, File),
     /// Data loaded into a heap-allocated buffer (stdin, or an empty file,
-    /// which cannot be mapped).
+    /// which is never mapped).
     Loaded(Vec<u8>),
 }
 

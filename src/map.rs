@@ -11,7 +11,8 @@
 //!   [`Mmap`] (both are moved into [`FileData::Mapped`]).
 //! - Callers receive `&[u8]` with a lifetime tied to [`FileData`], preventing
 //!   use-after-unmap.
-//! - An input whose size is zero at the pre-flight check is not mapped.
+//!
+//! An input whose size is zero at the pre-flight check is not mapped at all.
 //!
 //! See [`map_file`] for error kinds and known limitations.
 
@@ -26,8 +27,9 @@ use crate::FileData;
 
 /// Memory-map a file for read-only access.
 ///
-/// Opens the file at `path`, takes a shared advisory lock, then creates a
-/// read-only memory mapping. Returns [`FileData::Mapped`] on success.
+/// Opens the file at `path`, takes a shared advisory lock, then memory-maps it
+/// read-only. Returns [`FileData::Mapped`] for a non-empty file and an empty
+/// [`FileData::Loaded`] for an empty one.
 ///
 /// # Empty files
 ///
@@ -46,9 +48,9 @@ use crate::FileData;
 /// | Permission denied | `PermissionDenied` (OS-native) |
 /// | File metadata unreadable | OS-native kind |
 /// | Advisory lock not immediately available | `WouldBlock` |
-/// | Lock acquisition I/O failure | OS-native kind |
-/// | Input does not support advisory locks (for example a pipe on macOS) | OS-native kind |
-/// | Size is zero but the input is not an empty regular file (device, pseudo-file) | `InvalidInput` |
+/// | Lock cannot be taken for another reason (I/O failure, or an input without advisory-lock support such as a pipe on macOS) | OS-native kind |
+/// | Read fails while confirming that a zero-size file is empty | OS-native kind |
+/// | Size is zero but the input is not an empty regular file (device, pseudo-file, or a file written to during the call) | `InvalidInput` |
 /// | `mmap` syscall failure | OS-native kind from `memmap2` |
 ///
 /// # Known Limitations
@@ -70,13 +72,13 @@ use crate::FileData;
 /// println!("file size: {} bytes", data.len());
 /// # Ok::<(), std::io::Error>(())
 /// ```
-#[must_use = "the mapped FileData must be retained to keep the advisory lock alive"]
+#[must_use = "the returned FileData owns the data and, for a mapped file, the advisory lock"]
 pub fn map_file(path: impl AsRef<Path>) -> io::Result<FileData> {
     let path = path.as_ref();
     let file = File::open(path)?;
 
-    // Lock before looking at the size, so a file that a cooperating writer
-    // has locked and truncated mid-rewrite reports contention, not "empty".
+    // Lock before looking at the size, so a file that a writer locked before
+    // truncating it for a rewrite reports contention, not "empty".
     match FileExt::try_lock_shared(&file) {
         Ok(()) => {} // Lock acquired successfully.
         Err(fs4::TryLockError::WouldBlock) => {
@@ -182,6 +184,18 @@ mod tests {
     fn map_file_rejects_zero_size_device() {
         let err = map_file("/dev/null").unwrap_err();
         assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
+        assert!(
+            err.to_string().contains("/dev/null"),
+            "error should mention the file path: {err}"
+        );
+    }
+
+    /// The Windows null device must not be reported as an empty file.
+    #[cfg(windows)]
+    #[test]
+    fn map_file_rejects_null_device() {
+        let result = map_file("NUL");
+        assert!(result.is_err(), "expected an error, got: {result:?}");
     }
 
     /// `/proc` files are regular files that report size 0 yet hold data.
@@ -268,7 +282,8 @@ mod tests {
         child
     }
 
-    /// An empty file that a writer holds locked is mid-rewrite, not empty.
+    /// An empty file that a writer holds locked may be mid-rewrite, so it must
+    /// report contention, not an empty result.
     #[cfg(unix)]
     #[test]
     fn map_file_returns_would_block_when_empty_file_is_exclusively_locked() {

@@ -23,13 +23,4 @@ proptest! {
         let mapped = map_file(tmp.path()).expect("map_file failed");
         prop_assert_eq!(&*mapped, &data[..]);
     }
-
-}
-
-/// Empty files load successfully as zero bytes.
-#[test]
-fn map_file_returns_empty_for_empty_file() {
-    let tmp = NamedTempFile::new().expect("failed to create temp file");
-    let data = map_file(tmp.path()).expect("empty file should succeed");
-    assert!(data.is_empty(), "expected zero bytes");
 }

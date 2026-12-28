@@ -25,7 +25,7 @@ Implements:
 pub fn map_file(path: impl AsRef<Path>) -> io::Result<FileData>
 ```
 
-Opens a file, takes a shared advisory lock, and creates a read-only memory mapping. Returns `FileData::Mapped` on success.
+Opens a file, takes a shared advisory lock, and memory-maps it read-only. Returns `FileData::Mapped` for a non-empty file.
 
 An empty regular file is not mapped: it returns an empty `FileData::Loaded`, the same result as empty stdin. No lock is retained in that case. Check `is_empty()` before indexing.
 
@@ -37,7 +37,7 @@ An empty regular file is not mapped: it returns an empty `FileData::Loaded`, the
 | Permission denied                                                | `PermissionDenied` |
 | Another process holds an exclusive lock                          | `WouldBlock`       |
 | Size is zero but not an empty regular file (device, pseudo-file) | `InvalidInput`     |
-| Mapping fails                                                    | (OS-specific)      |
+| Lock, metadata or mapping fails                                  | (OS-specific)      |
 
 ### `load`
 
