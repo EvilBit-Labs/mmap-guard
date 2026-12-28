@@ -38,3 +38,4 @@ reports/
 # Personal Claude Code config — publish shared rules + settings, ignore personal ECC layer
 .claude/settings.local.json
 .claude/skills/skill-library/
+docs/plans/**/*.md
