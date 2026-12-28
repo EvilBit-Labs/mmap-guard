@@ -218,12 +218,14 @@ mod tests {
         );
     }
 
-    /// The Windows null device must not be reported as an empty file.
+    /// The Windows null device must not be reported as an empty file. Windows
+    /// refuses to report metadata for it (`ERROR_INVALID_FUNCTION`, code 1),
+    /// so it fails with that OS error before the size check.
     #[cfg(windows)]
     #[test]
     fn map_file_rejects_null_device() {
         let err = map_file("NUL").unwrap_err();
-        assert_eq!(err.kind(), io::ErrorKind::InvalidInput, "got: {err:?}");
+        assert_eq!(err.raw_os_error(), Some(1), "got: {err:?}");
     }
 
     /// A FIFO with no writer must fail at once, not wait for one.
