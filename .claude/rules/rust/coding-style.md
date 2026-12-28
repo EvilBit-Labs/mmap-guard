@@ -12,7 +12,7 @@
 ## Error handling (differs from generic ECC advice)
 
 - This crate returns **`std::io::Error`** (`io::Result<_>`) — it does **not** use
-  `thiserror` or `anyhow`. Do not add either. Deps are `memmap2` + `fs4` only.
+  `thiserror` or `anyhow`. Do not add either. Deps are `memmap2` + `fs4`, plus `libc` on Unix.
 - `unwrap_used` and `panic` are clippy **`deny`** (hard build failure), not advice.
   Use `?`. `expect_used` is `warn` — prefer `?` there too.
 - Full pedantic/nursery/cargo clippy groups are on and promoted to deny via

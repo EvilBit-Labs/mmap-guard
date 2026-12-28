@@ -315,51 +315,52 @@ mod tests {
         }
 
         let current_exe = std::env::current_exe().expect("failed to get current exe");
-        let payload = b"hello from stdin";
+        // An empty stdin is a valid, empty result.
+        for payload in [b"hello from stdin".as_slice(), b""] {
+            // Temp file the child will write its loaded bytes to.
+            let out_file = NamedTempFile::new().expect("failed to create output temp file");
+            let out_path = out_file.path().to_owned();
 
-        // Temp file the child will write its loaded bytes to.
-        let out_file = NamedTempFile::new().expect("failed to create output temp file");
-        let out_path = out_file.path().to_owned();
+            let mut child = Command::new(&current_exe)
+                .env("__MMAP_GUARD_STDIN_OUT", &out_path)
+                .arg("--exact")
+                .arg("load::tests::load_dash_routes_to_stdin")
+                .stdin(Stdio::piped())
+                .stdout(Stdio::null())
+                .stderr(Stdio::piped())
+                .spawn()
+                .expect("failed to spawn child");
 
-        let mut child = Command::new(&current_exe)
-            .env("__MMAP_GUARD_STDIN_OUT", &out_path)
-            .arg("--exact")
-            .arg("load::tests::load_dash_routes_to_stdin")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::null())
-            .stderr(Stdio::piped())
-            .spawn()
-            .expect("failed to spawn child");
+            // Write payload then close stdin so the child sees EOF.
+            {
+                let child_stdin = child.stdin.as_mut().expect("missing child stdin");
+                child_stdin
+                    .write_all(payload)
+                    .expect("failed to write to child stdin");
+            }
+            drop(child.stdin.take());
 
-        // Write payload then close stdin so the child sees EOF.
-        {
-            let child_stdin = child.stdin.as_mut().expect("missing child stdin");
-            child_stdin
-                .write_all(payload)
-                .expect("failed to write to child stdin");
+            let output = child.wait_with_output().expect("failed to wait on child");
+            assert!(
+                output.status.success(),
+                "child exited with failure: {}\nstderr: {}",
+                output.status,
+                String::from_utf8_lossy(&output.stderr),
+            );
+
+            let written = fs::read(&out_path).expect("failed to read child output file");
+            assert_eq!(
+                written, payload,
+                "child output did not match expected payload"
+            );
         }
-        drop(child.stdin.take());
-
-        let output = child.wait_with_output().expect("failed to wait on child");
-        assert!(
-            output.status.success(),
-            "child exited with failure: {}\nstderr: {}",
-            output.status,
-            String::from_utf8_lossy(&output.stderr),
-        );
-
-        let written = fs::read(&out_path).expect("failed to read child output file");
-        assert_eq!(
-            written, payload,
-            "child output did not match expected payload"
-        );
     }
 
     #[test]
     fn read_bounded_zero_cap_empty_input_succeeds() {
         let mut cursor = Cursor::new(b"".as_slice());
         let result = read_bounded(&mut cursor, Some(0)).unwrap();
-        assert!(result.is_empty());
+        assert_eq!(result, b"");
     }
 
     #[test]

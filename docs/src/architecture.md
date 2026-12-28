@@ -45,4 +45,4 @@ graph LR
     B --> D[libc]
 ```
 
-The crate has two runtime dependencies (`memmap2` and `fs4`) and two dev-dependencies (`tempfile` and `proptest`).
+The crate has two runtime dependencies (`memmap2` and `fs4`), plus `libc` on Unix for one open flag, and two dev-dependencies (`tempfile` and `proptest`).

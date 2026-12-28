@@ -29,7 +29,7 @@ mmap-guard puts that one unsafe call in a single crate, so the testing and fuzzi
 - **Platform quirk mitigation** — documents and (where possible) mitigates SIGBUS/access violations from file truncation
 - **Unified read API** — returns `&[u8]` whether backed by mmap or a heap buffer (stdin, or an empty file)
 - **Zero unsafe for consumers** — exactly one `unsafe` block, fully documented with a `// SAFETY:` comment
-- **Minimal dependencies** — `memmap2` and `fs4` at runtime
+- **Minimal dependencies** — `memmap2` and `fs4` at runtime, plus `libc` on Unix
 
 ## Quick Start
 
@@ -104,7 +104,7 @@ This crate contains exactly **one** `unsafe` block — the call to `memmap2::Mma
 - No mutable aliasing (read-only mappings only)
 - `#![deny(clippy::undocumented_unsafe_blocks)]` enforced
 
-See the [safety documentation](https://evilbitlabs.io/mmap-guard/safety.html) for the full contract and known limitations (SIGBUS from concurrent file truncation).
+See the [safety documentation](https://evilbit-labs.github.io/mmap-guard/safety.html) for the full contract and known limitations (SIGBUS from concurrent file truncation).
 
 ## Security
 
@@ -115,7 +115,7 @@ See the [safety documentation](https://evilbitlabs.io/mmap-guard/safety.html) fo
 
 ## Documentation
 
-- [Developer Guide](https://evilbitlabs.io/mmap-guard/) — mdBook documentation
+- [Developer Guide](https://evilbit-labs.github.io/mmap-guard/) — mdBook documentation
 - [API Reference](https://docs.rs/mmap-guard) — docs.rs
 - [GitHub Issues](https://github.com/EvilBit-Labs/mmap-guard/issues)
 

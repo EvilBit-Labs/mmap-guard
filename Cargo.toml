@@ -146,6 +146,9 @@ __fuzz = []
 fs4     = "1.1.0"
 memmap2 = "0.9.11"
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [dev-dependencies]
 proptest  = "1.6.0"
 tempfile  = "3.26.0"

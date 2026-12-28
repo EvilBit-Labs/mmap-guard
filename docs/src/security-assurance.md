@@ -2,11 +2,11 @@
 
 This document provides a structured argument that mmap-guard meets its security requirements.
 
-### Frameworks Referenced
+## Frameworks Referenced
 
 This assurance case draws on three complementary frameworks:
 
-- **[NIST IR 7608](https://csrc.nist.gov/publications/detail/nistir/7608/final)** -- structured assurance case model. Provides the overall argument structure (security requirements, threat model, trust boundaries, countermeasures).
+- **[NIST IR 7608](https://doi.org/10.6028/NIST.IR.7608)** -- structured assurance case model. Provides the overall argument structure (security requirements, threat model, trust boundaries, countermeasures).
 - **[NIST SSDF (SP 800-218)](https://csrc.nist.gov/pubs/sp/800/218/final)** -- Secure Software Development Framework. Maps our development practices to the four SSDF practice groups (PO, PS, PW, RV). See [Section 10](#10-ssdf-practice-mapping).
 - **[SLSA v1.0](https://slsa.dev/spec/v1.0/levels)** -- Supply-chain Levels for Software Artifacts. Defines progressive build integrity levels. See [Section 11](#11-slsa-build-level-assessment).
 
@@ -86,7 +86,7 @@ All data crossing the trust boundary (file paths, file contents) is treated as u
 
 | Principle                       | How Applied                                                                                                                                                                                                                                                                            |
 | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Economy of mechanism**        | Thin wrapper with 4 source files and 2 runtime dependencies (`memmap2`, `fs4`). No plugin system, no network I/O, no configuration files.                                                                                                                                              |
+| **Economy of mechanism**        | Thin wrapper with 4 source files and 2 runtime dependencies (`memmap2`, `fs4`), plus `libc` on Unix for one open flag. No plugin system, no network I/O, no configuration files.                                                                                                       |
 | **Fail-safe defaults**          | Pre-flight checks keep zero-size inputs and permission errors from reaching `unsafe` code: an empty file is returned as an empty buffer, and other zero-size inputs are rejected. Advisory lock uses `try_lock_shared` (non-blocking), returning `WouldBlock` rather than deadlocking. |
 | **Complete mediation**          | Every file path goes through the full open -> lock -> stat -> map pipeline. An empty regular file returns an empty buffer after the stat and is never mapped; no path bypasses validation.                                                                                             |
 | **Open design**                 | Fully open source (Apache-2.0). Security does not depend on obscurity. All safety mechanisms are publicly documented.                                                                                                                                                                  |
