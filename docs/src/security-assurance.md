@@ -2,7 +2,7 @@
 
 This document provides a structured argument that mmap-guard meets its security requirements.
 
-### Frameworks Referenced
+## Frameworks Referenced
 
 This assurance case draws on three complementary frameworks:
 
