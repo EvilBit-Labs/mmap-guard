@@ -49,8 +49,7 @@ use crate::FileData;
 /// | File metadata unreadable | OS-native kind |
 /// | Advisory lock not immediately available | `WouldBlock` |
 /// | Lock cannot be taken for another reason (I/O failure, or an input without advisory-lock support such as a pipe on macOS) | OS-native kind |
-/// | Read fails while confirming that a zero-size file is empty | OS-native kind |
-/// | Size is zero but the input is not an empty regular file (device, pseudo-file, or a file written to during the call) | `InvalidInput` |
+/// | Size is zero but the input is not an empty regular file (device, pseudo-file, a file written to during the call, or a zero-size file that cannot be read) | `InvalidInput` |
 /// | `mmap` syscall failure | OS-native kind from `memmap2` |
 ///
 /// # Known Limitations
@@ -62,6 +61,12 @@ use crate::FileData;
 /// (Unix) or an access violation (Windows) when the memory-mapped region
 /// is read. This is an inherent limitation of memory-mapped I/O and cannot
 /// be fully prevented by this crate.
+///
+/// A zero-size input is confirmed empty with a one-byte blocking read. A few
+/// Linux pseudo-files report as regular files of size zero but stream data
+/// (for example `/proc/kmsg` or tracefs `trace_pipe`, normally root-only);
+/// on those the call waits until data arrives and consumes one byte before
+/// returning `InvalidInput`.
 ///
 /// # Examples
 ///
@@ -118,18 +123,26 @@ pub fn map_file(path: impl AsRef<Path>) -> io::Result<FileData> {
 /// size of zero while holding data, and returning success for them would
 /// silently drop that data.
 fn load_zero_size(file: &File, metadata: &Metadata, path: &Path) -> io::Result<FileData> {
-    let mut probe = Vec::new();
-    if metadata.is_file() && file.take(1).read_to_end(&mut probe)? == 0 {
-        return Ok(FileData::Loaded(probe));
+    let reject = |reason: &dyn std::fmt::Display| {
+        io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!(
+                "file reports a size of zero but is not an empty regular file: {} ({reason})",
+                path.display()
+            ),
+        )
+    };
+
+    if !metadata.is_file() {
+        return Err(reject(&"not a regular file"));
     }
 
-    Err(io::Error::new(
-        io::ErrorKind::InvalidInput,
-        format!(
-            "file reports a size of zero but is not an empty regular file: {}",
-            path.display()
-        ),
-    ))
+    let mut probe = Vec::new();
+    match file.take(1).read_to_end(&mut probe) {
+        Ok(0) => Ok(FileData::Loaded(probe)),
+        Ok(_) => Err(reject(&"it holds data")),
+        Err(e) => Err(reject(&e)),
+    }
 }
 
 #[cfg(test)]
@@ -204,6 +217,15 @@ mod tests {
     fn map_file_rejects_zero_size_file_with_data() {
         let err = map_file("/proc/self/status").unwrap_err();
         assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
+    }
+
+    /// `/proc/self/mem` is a zero-size regular file whose read at offset zero
+    /// fails; that failure must surface as the documented `InvalidInput`.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn map_file_rejects_zero_size_file_that_cannot_be_read() {
+        let err = map_file("/proc/self/mem").unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidInput, "got: {err}");
     }
 
     #[test]
