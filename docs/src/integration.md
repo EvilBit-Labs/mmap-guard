@@ -82,7 +82,7 @@ fn main() -> io::Result<()> {
 }
 ```
 
-**Advanced: custom stdin cap**
+### Advanced: custom stdin cap
 
 For callers that need a different stdin limit, call `load_stdin` directly:
 
