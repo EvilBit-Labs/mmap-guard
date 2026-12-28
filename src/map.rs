@@ -12,10 +12,12 @@
 //! - Callers receive `&[u8]` with a lifetime tied to [`FileData`], preventing
 //!   use-after-unmap.
 //!
+//! - An input that reports a size of zero never reaches the `unsafe` block.
+//!
 //! See [`map_file`] for error kinds and known limitations.
 
-use std::fs::File;
-use std::io;
+use std::fs::{File, Metadata};
+use std::io::{self, Read};
 use std::path::Path;
 
 use fs4::FileExt;
@@ -25,8 +27,15 @@ use crate::FileData;
 
 /// Memory-map a file for read-only access.
 ///
-/// Opens the file at `path`, verifies it is non-empty via `fstat`, then creates
-/// a read-only memory mapping. Returns [`FileData::Mapped`] on success.
+/// Opens the file at `path`, takes a shared advisory lock, then creates a
+/// read-only memory mapping. Returns [`FileData::Mapped`] on success.
+///
+/// # Empty files
+///
+/// An empty regular file is not mapped. It returns [`FileData::Loaded`] with
+/// an empty buffer, so the result always dereferences to a valid (possibly
+/// empty) slice. Lock contention on an empty file still returns `WouldBlock`,
+/// but the returned value does not retain a lock.
 ///
 /// # Errors
 ///
@@ -37,9 +46,9 @@ use crate::FileData;
 /// | File not found | `NotFound` (OS-native) |
 /// | Permission denied | `PermissionDenied` (OS-native) |
 /// | File metadata unreadable | OS-native kind |
-/// | File is empty (zero bytes) | `InvalidInput` |
 /// | Advisory lock not immediately available | `WouldBlock` |
 /// | Lock acquisition I/O failure | OS-native kind |
+/// | Size is zero but the input is not an empty regular file (pipe, device, pseudo-file) | `InvalidInput` |
 /// | `mmap` syscall failure | OS-native kind from `memmap2` |
 ///
 /// # Known Limitations
@@ -65,15 +74,9 @@ use crate::FileData;
 pub fn map_file(path: impl AsRef<Path>) -> io::Result<FileData> {
     let path = path.as_ref();
     let file = File::open(path)?;
-    let metadata = file.metadata()?;
 
-    if metadata.len() == 0 {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            format!("file is empty: {}", path.display()),
-        ));
-    }
-
+    // Lock before looking at the size, so a file that a cooperating writer
+    // has locked and truncated mid-rewrite reports contention, not "empty".
     match FileExt::try_lock_shared(&file) {
         Ok(()) => {} // Lock acquired successfully.
         Err(fs4::TryLockError::WouldBlock) => {
@@ -90,6 +93,11 @@ pub fn map_file(path: impl AsRef<Path>) -> io::Result<FileData> {
         }
     }
 
+    let metadata = file.metadata()?;
+    if metadata.len() == 0 {
+        return load_zero_size(&file, &metadata, path);
+    }
+
     // SAFETY: The file is opened read-only — no mutable aliasing is possible.
     // A shared advisory lock is acquired before mapping to reduce (though not
     // eliminate) the SIGBUS risk from concurrent truncation. Both the `Mmap`
@@ -99,6 +107,27 @@ pub fn map_file(path: impl AsRef<Path>) -> io::Result<FileData> {
     let mmap = unsafe { Mmap::map(&file)? };
 
     Ok(FileData::Mapped(mmap, file))
+}
+
+/// Handle an input that reports a size of zero, without mapping it.
+///
+/// Only a regular file that is really at end-of-file counts as empty. Pipes,
+/// devices and pseudo-files (such as Linux `/proc` entries) also report a
+/// size of zero while holding data, and returning success for them would
+/// silently drop that data.
+fn load_zero_size(file: &File, metadata: &Metadata, path: &Path) -> io::Result<FileData> {
+    let mut probe = Vec::new();
+    if metadata.is_file() && file.take(1).read_to_end(&mut probe)? == 0 {
+        return Ok(FileData::Loaded(probe));
+    }
+
+    Err(io::Error::new(
+        io::ErrorKind::InvalidInput,
+        format!(
+            "file reports a size of zero but is not an empty regular file: {}",
+            path.display()
+        ),
+    ))
 }
 
 #[cfg(test)]
@@ -121,15 +150,46 @@ mod tests {
     }
 
     #[test]
-    fn map_file_rejects_empty() {
+    fn map_file_returns_empty_loaded_for_empty_file() {
         let tmp = NamedTempFile::new().expect("failed to create temp file");
 
-        let err = map_file(tmp.path()).unwrap_err();
-        assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
+        let data = map_file(tmp.path()).expect("empty file should succeed");
+        assert!(data.is_empty(), "expected zero bytes");
         assert!(
-            err.to_string().contains("empty"),
-            "error should mention 'empty': {err}"
+            matches!(data, FileData::Loaded(..)),
+            "expected Loaded variant for an empty file"
         );
+    }
+
+    #[test]
+    fn map_file_maps_one_byte_file() {
+        let mut tmp = NamedTempFile::new().expect("failed to create temp file");
+        tmp.write_all(b"x").expect("failed to write");
+        tmp.flush().expect("failed to flush");
+
+        let data = map_file(tmp.path()).expect("map_file failed");
+        assert_eq!(&*data, b"x");
+        assert!(
+            matches!(data, FileData::Mapped(..)),
+            "expected Mapped variant for a non-empty file"
+        );
+    }
+
+    /// `/dev/null` reports size 0 but is not a regular file, so it must not
+    /// be reported as a successfully loaded empty file.
+    #[cfg(unix)]
+    #[test]
+    fn map_file_rejects_zero_size_device() {
+        let result = map_file("/dev/null");
+        assert!(result.is_err(), "expected an error, got: {result:?}");
+    }
+
+    /// `/proc` files are regular files that report size 0 yet hold data.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn map_file_rejects_zero_size_file_with_data() {
+        let err = map_file("/proc/self/status").unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
     }
 
     #[test]
@@ -176,21 +236,14 @@ mod tests {
         std::fs::set_permissions(tmp.path(), restore).expect("failed to restore permissions");
     }
 
+    /// Spawn a child process that exclusively locks `path` via `flock()` and
+    /// holds the lock until its stdin is closed. A separate process is
+    /// required because `flock()` locks are per-open-file-description, and
+    /// same-process locks on different FDs do not conflict on macOS.
     #[cfg(unix)]
-    #[test]
-    fn map_file_returns_would_block_when_exclusively_locked() {
+    fn spawn_exclusive_lock_holder(path: &Path) -> std::process::Child {
         use std::process::{Command, Stdio};
 
-        let mut tmp = NamedTempFile::new().expect("failed to create temp file");
-        tmp.write_all(b"locked data").expect("failed to write");
-        tmp.flush().expect("failed to flush");
-
-        let path = tmp.path().to_owned();
-
-        // Spawn a child process that exclusively locks the file via
-        // flock() and blocks on stdin. A separate process is required
-        // because flock() locks are per-open-file-description, and
-        // same-process locks on different FDs do not conflict on macOS.
         let mut child = Command::new("python3")
             .arg("-c")
             .arg(
@@ -200,7 +253,7 @@ mod tests {
                  sys.stdout.write('locked\\n'); sys.stdout.flush(); \
                  sys.stdin.readline()",
             )
-            .arg(&path)
+            .arg(path)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -211,6 +264,39 @@ mod tests {
         let stdout = child.stdout.as_mut().expect("missing stdout");
         let mut buf = [0_u8; 7]; // "locked\n"
         io::Read::read_exact(stdout, &mut buf).expect("child did not signal");
+
+        child
+    }
+
+    /// An empty file that a writer holds locked is mid-rewrite, not empty.
+    #[cfg(unix)]
+    #[test]
+    fn map_file_returns_would_block_when_empty_file_is_exclusively_locked() {
+        let tmp = NamedTempFile::new().expect("failed to create temp file");
+        let path = tmp.path().to_owned();
+        let mut child = spawn_exclusive_lock_holder(&path);
+
+        let err = map_file(&path).unwrap_err();
+        assert_eq!(
+            err.kind(),
+            io::ErrorKind::WouldBlock,
+            "expected WouldBlock, got: {err}"
+        );
+
+        drop(child.stdin.take());
+        child.wait().expect("failed to reap child");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn map_file_returns_would_block_when_exclusively_locked() {
+        let mut tmp = NamedTempFile::new().expect("failed to create temp file");
+        tmp.write_all(b"locked data").expect("failed to write");
+        tmp.flush().expect("failed to flush");
+
+        let path = tmp.path().to_owned();
+
+        let mut child = spawn_exclusive_lock_holder(&path);
 
         let err = map_file(&path).unwrap_err();
         assert_eq!(

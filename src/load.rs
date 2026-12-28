@@ -85,8 +85,11 @@ pub fn read_bounded<R: Read>(reader: &mut R, max_bytes: Option<usize>) -> io::Re
 
 /// Load data from a file path, using memory mapping when possible.
 ///
-/// When `path` is not `"-"`, it must point to a non-empty, readable file;
-/// this delegates to [`map_file`] for zero-copy access.
+/// When `path` is not `"-"`, it must point to a readable file; this delegates
+/// to [`map_file`] for zero-copy access.
+///
+/// Empty input is not an error from either source: an empty file and an empty
+/// stdin both return an empty [`FileData`]. Check `is_empty()` before indexing.
 ///
 /// If `path` is `"-"`, stdin is read into a heap buffer with a default
 /// 1 GiB limit via [`load_stdin`]. For a custom byte limit, call
@@ -100,7 +103,7 @@ pub fn read_bounded<R: Read>(reader: &mut R, max_bytes: Option<usize>) -> io::Re
 /// |---|---|
 /// | File not found | `NotFound` (OS-native) |
 /// | Permission denied | `PermissionDenied` (OS-native) |
-/// | File is empty | `InvalidInput` |
+/// | Size is zero but the path is not an empty regular file | `InvalidInput` |
 /// | Advisory lock not immediately available | `WouldBlock` |
 /// | `mmap` syscall failure | OS-native kind |
 /// | Stdin read I/O error | OS-native kind |
@@ -197,11 +200,11 @@ mod tests {
     }
 
     #[test]
-    fn load_rejects_empty_file() {
+    fn load_returns_empty_for_empty_file() {
         let tmp = NamedTempFile::new().expect("failed to create temp file");
 
-        let err = load(tmp.path()).unwrap_err();
-        assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
+        let data = load(tmp.path()).expect("empty file should succeed");
+        assert!(data.is_empty(), "expected zero bytes");
     }
 
     #[test]
