@@ -11,8 +11,7 @@
 //!   [`Mmap`] (both are moved into [`FileData::Mapped`]).
 //! - Callers receive `&[u8]` with a lifetime tied to [`FileData`], preventing
 //!   use-after-unmap.
-//!
-//! - An input that reports a size of zero never reaches the `unsafe` block.
+//! - An input whose size is zero at the pre-flight check is not mapped.
 //!
 //! See [`map_file`] for error kinds and known limitations.
 
@@ -48,7 +47,8 @@ use crate::FileData;
 /// | File metadata unreadable | OS-native kind |
 /// | Advisory lock not immediately available | `WouldBlock` |
 /// | Lock acquisition I/O failure | OS-native kind |
-/// | Size is zero but the input is not an empty regular file (pipe, device, pseudo-file) | `InvalidInput` |
+/// | Input does not support advisory locks (for example a pipe on macOS) | OS-native kind |
+/// | Size is zero but the input is not an empty regular file (device, pseudo-file) | `InvalidInput` |
 /// | `mmap` syscall failure | OS-native kind from `memmap2` |
 ///
 /// # Known Limitations
@@ -111,8 +111,8 @@ pub fn map_file(path: impl AsRef<Path>) -> io::Result<FileData> {
 
 /// Handle an input that reports a size of zero, without mapping it.
 ///
-/// Only a regular file that is really at end-of-file counts as empty. Pipes,
-/// devices and pseudo-files (such as Linux `/proc` entries) also report a
+/// Only a regular file that is really at end-of-file counts as empty. Devices
+/// and pseudo-files (such as Linux `/proc` entries) also report a
 /// size of zero while holding data, and returning success for them would
 /// silently drop that data.
 fn load_zero_size(file: &File, metadata: &Metadata, path: &Path) -> io::Result<FileData> {
@@ -180,8 +180,8 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn map_file_rejects_zero_size_device() {
-        let result = map_file("/dev/null");
-        assert!(result.is_err(), "expected an error, got: {result:?}");
+        let err = map_file("/dev/null").unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
     }
 
     /// `/proc` files are regular files that report size 0 yet hold data.

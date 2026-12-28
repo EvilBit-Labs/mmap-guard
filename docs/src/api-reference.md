@@ -31,13 +31,13 @@ An empty regular file is not mapped: it returns an empty `FileData::Loaded`, the
 
 **Errors:**
 
-| Condition                                                              | `io::ErrorKind`    |
-| ---------------------------------------------------------------------- | ------------------ |
-| File not found                                                         | `NotFound`         |
-| Permission denied                                                      | `PermissionDenied` |
-| Another process holds an exclusive lock                                | `WouldBlock`       |
-| Size is zero but not an empty regular file (pipe, device, pseudo-file) | `InvalidInput`     |
-| Mapping fails                                                          | (OS-specific)      |
+| Condition                                                        | `io::ErrorKind`    |
+| ---------------------------------------------------------------- | ------------------ |
+| File not found                                                   | `NotFound`         |
+| Permission denied                                                | `PermissionDenied` |
+| Another process holds an exclusive lock                          | `WouldBlock`       |
+| Size is zero but not an empty regular file (device, pseudo-file) | `InvalidInput`     |
+| Mapping fails                                                    | (OS-specific)      |
 
 ### `load`
 
