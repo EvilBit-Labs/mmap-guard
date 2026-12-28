@@ -65,7 +65,9 @@ Referenced from [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md) --
 
 - `fs4::FileExt::try_lock_shared()` (fs4 1.x) returns `Result<(), fs4::TryLockError>` -- `Ok(())` means the lock was acquired, `Err(TryLockError::WouldBlock)` means contention, and `Err(TryLockError::Error(io))` is a genuine I/O failure. Match all three. (fs4 0.x returned `Result<bool>` from `fs4::fs_std::FileExt`; the trait moved to the crate root and the return type changed in 1.0.)
 - `flock()` locks do not conflict within the same process on macOS -- lock contention tests must spawn a subprocess (e.g., `python3 -c "import fcntl; ..."`) to hold the exclusive lock.
-- Empty files cannot be memory-mapped -- `map_file()` returns an error for zero-length files. This is a deliberate pre-flight check.
+- Empty files are never memory-mapped -- `map_file()` returns `Ok(FileData::Loaded(vec![]))` for an empty regular file, the same as empty stdin. So `map_file()` does not always return `Mapped`, and callers must check `is_empty()` before indexing.
+- The size check runs **after** the advisory lock, so a file a writer has locked and truncated reports `WouldBlock`, not empty. Do not move it back before the lock.
+- An input that reports size 0 but is not an empty regular file (pipe, device, Linux `/proc` file) returns `InvalidInput`. The regular-file check plus a one-byte probe read exist so that data is never silently dropped; do not simplify them to a bare `len() == 0` test.
 - SIGBUS from concurrent file truncation is a **known, documented limitation** -- it cannot be fully prevented without advisory file locking. It is explicitly out of scope for security reports (see SECURITY.md).
 - `map_file()` acquires a shared advisory lock via `fs4::FileExt::try_lock_shared()` before mapping. Lock contention returns `WouldBlock`. The lock is held by the `File` inside `FileData::Mapped` and released on drop.
 

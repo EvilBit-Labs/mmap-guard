@@ -24,7 +24,7 @@ mmap-guard puts that one unsafe call in a single crate, so the testing and fuzzi
 
 ## Features
 
-- **Safe mmap construction** — wraps `memmap2::Mmap::map()` with pre-flight checks (empty file detection, permission errors)
+- **Safe mmap construction** — wraps `memmap2::Mmap::map()` with pre-flight checks (advisory locking, empty file handling, permission errors)
 - **Advisory file locking** — acquires a shared advisory lock (via `fs4`) before mapping; returns `io::ErrorKind::WouldBlock` on lock contention
 - **Platform quirk mitigation** — documents and (where possible) mitigates SIGBUS/access violations from file truncation
 - **Unified read API** — returns `&[u8]` whether backed by mmap or a heap buffer (for stdin/non-seekable inputs)
@@ -49,9 +49,8 @@ use mmap_guard::map_file;
 
 // Memory-map a file — returns FileData that derefs to &[u8]
 let data = map_file("large-file.bin")?;
-assert!(!data.is_empty());
-// Use it like any byte slice
-println!("first byte: {:#04x}", data[0]);
+// Use it like any byte slice (an empty file gives an empty slice)
+println!("first byte: {:?}", data.first());
 ```
 
 For CLI tools that accept both file paths and stdin:
@@ -81,12 +80,12 @@ graph TD
     FileData --- Loaded["Loaded(Vec&lt;u8&gt;)"]
 ```
 
-| Module             | Purpose                                                             |
-| ------------------ | ------------------------------------------------------------------- |
-| `src/lib.rs`       | Crate-level docs, re-exports public API                             |
-| `src/map.rs`       | `map_file()` with pre-flight stat check; the single `unsafe` block  |
-| `src/load.rs`      | `load()` routes `"-"` to `load_stdin()`, others to `map_file()`     |
-| `src/file_data.rs` | `FileData` enum (`Mapped(Mmap, File)` / `Loaded`), `Deref`, `AsRef` |
+| Module             | Purpose                                                               |
+| ------------------ | --------------------------------------------------------------------- |
+| `src/lib.rs`       | Crate-level docs, re-exports public API                               |
+| `src/map.rs`       | `map_file()` with lock and size pre-checks; the single `unsafe` block |
+| `src/load.rs`      | `load()` routes `"-"` to `load_stdin()`, others to `map_file()`       |
+| `src/file_data.rs` | `FileData` enum (`Mapped(Mmap, File)` / `Loaded`), `Deref`, `AsRef`   |
 
 ## What It Does NOT Do
 

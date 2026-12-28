@@ -20,11 +20,11 @@ just test-all
 
 Tests are co-located with their source modules using `#[cfg(test)]` blocks:
 
-| Module         | Tests                                                                                                            |
-| -------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `file_data.rs` | `Deref`/`AsRef` impls, empty variant                                                                             |
-| `map.rs`       | Successful mapping, empty file rejection, missing file                                                           |
-| `load.rs`      | File loading via mmap, stdin handling with byte caps, path resolution (`"-"` routing), empty/missing file errors |
+| Module         | Tests                                                                                                                         |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `file_data.rs` | `Deref`/`AsRef` impls, empty variant                                                                                          |
+| `map.rs`       | Successful mapping, empty file handling, zero-size device rejection, missing file                                             |
+| `load.rs`      | File loading via mmap, stdin handling with byte caps, path resolution (`"-"` routing), empty file result, missing file errors |
 
 ### Clippy in Tests
 
@@ -98,7 +98,7 @@ When adding tests, follow these patterns:
 1. Use `tempfile::NamedTempFile` for tests that need real files on disk
 2. Test both success and error paths
 3. Assert specific `io::ErrorKind` values for error cases:
-   - `InvalidInput` for empty files
+   - `InvalidInput` for a zero-size input that is not an empty regular file
    - `InvalidData` when stdin exceeds `max_bytes` limit in `load_stdin`
    - `WouldBlock` for advisory lock contention from `map_file`
 4. Check the correct `FileData` variant is returned (`Mapped` vs `Loaded`)

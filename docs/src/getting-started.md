@@ -19,7 +19,7 @@ use mmap_guard::map_file;
 fn main() -> std::io::Result<()> {
     let data = map_file("large-file.bin")?;
     println!("file size: {} bytes", data.len());
-    println!("first byte: {:#04x}", data[0]);
+    println!("first byte: {:?}", data.first());
     Ok(())
 }
 ```
