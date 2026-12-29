@@ -1,6 +1,6 @@
 [package]
 name = "mmap-guard"
-version = "0.3.0"
+version = "0.3.1"
 edition = "2024"
 authors = [
     "UncleSp1d3r <unclesp1d3r@evilbitlabs.io>",
