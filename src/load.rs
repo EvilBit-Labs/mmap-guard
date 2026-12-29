@@ -34,52 +34,32 @@ fn resolve_source(path: &Path) -> LoadSource<'_> {
     }
 }
 
-/// Internal chunk size for bounded stdin reads (8 KiB).
-const CHUNK_SIZE: usize = 8 * 1024;
-
 /// Read from a generic [`Read`] source into a `Vec<u8>`, optionally enforcing
 /// a byte-count cap.
 ///
 /// When `max_bytes` is `Some(n)`, the function returns an [`io::ErrorKind::InvalidData`]
-/// error as soon as the accumulated length would exceed `n`. When `None`, reading
+/// error if the source holds more than `n` bytes. When `None`, reading
 /// continues until EOF with no limit.
-#[allow(clippy::indexing_slicing)] // read_size <= CHUNK_SIZE by construction; n <= read_size by Read::read() contract
+///
+/// Reads interrupted by a signal ([`io::ErrorKind::Interrupted`]) are retried.
 #[allow(unreachable_pub)] // pub visibility used by __fuzz re-export; module is private
 #[allow(clippy::missing_errors_doc)] // internal API, only pub for __fuzz re-export
 pub fn read_bounded<R: Read>(reader: &mut R, max_bytes: Option<usize>) -> io::Result<Vec<u8>> {
-    let initial_capacity = max_bytes.map_or(CHUNK_SIZE, |cap| cap.min(CHUNK_SIZE));
-    let mut buf = Vec::with_capacity(initial_capacity);
-    let mut chunk = [0_u8; CHUNK_SIZE];
+    let mut buf = Vec::new();
+    let Some(cap) = max_bytes else {
+        reader.read_to_end(&mut buf)?;
+        return Ok(buf);
+    };
 
-    loop {
-        let read_size = match max_bytes {
-            Some(cap) => {
-                let remaining = cap.saturating_sub(buf.len());
-                if remaining == 0 {
-                    // Cap reached — probe for one more byte to distinguish
-                    // exact-fit (EOF) from genuine overflow.
-                    let mut probe = [0_u8; 1];
-                    return if reader.read(&mut probe)? == 0 {
-                        Ok(buf)
-                    } else {
-                        Err(io::Error::new(
-                            io::ErrorKind::InvalidData,
-                            format!("input exceeded {cap} bytes"),
-                        ))
-                    };
-                }
-                remaining.min(CHUNK_SIZE)
-            }
-            None => CHUNK_SIZE,
-        };
-
-        let n = reader.read(&mut chunk[..read_size])?;
-        if n == 0 {
-            break;
-        }
-        buf.extend_from_slice(&chunk[..n]);
+    // One byte past the cap tells an exact fit from an overflow.
+    let limit = u64::try_from(cap).unwrap_or(u64::MAX).saturating_add(1);
+    reader.take(limit).read_to_end(&mut buf)?;
+    if buf.len() > cap {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("input exceeded {cap} bytes"),
+        ));
     }
-
     Ok(buf)
 }
 
@@ -264,6 +244,38 @@ mod tests {
         assert_eq!(err.kind(), io::ErrorKind::InvalidData);
     }
 
+    /// Fails every other `read` with `Interrupted`, starting with the first.
+    struct InterruptingReader<'a> {
+        inner: Cursor<&'a [u8]>,
+        interrupt_next: bool,
+    }
+
+    impl Read for InterruptingReader<'_> {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            self.interrupt_next = !self.interrupt_next;
+            if self.interrupt_next {
+                self.inner.read(buf)
+            } else {
+                Err(io::ErrorKind::Interrupted.into())
+            }
+        }
+    }
+
+    #[test]
+    fn read_bounded_retries_interrupted_read() {
+        let input = b"signal arrived mid-read";
+        // An exact-fit cap also interrupts the read that looks for overflow.
+        for cap in [None, Some(1024), Some(input.len())] {
+            let mut reader = InterruptingReader {
+                inner: Cursor::new(input.as_slice()),
+                interrupt_next: true,
+            };
+
+            let result = read_bounded(&mut reader, cap).unwrap();
+            assert_eq!(result, input, "cap {cap:?}");
+        }
+    }
+
     #[test]
     fn resolve_source_dash_routes_to_stdin() {
         assert_eq!(resolve_source(Path::new("-")), LoadSource::Stdin);
@@ -372,8 +384,8 @@ mod tests {
 
     #[test]
     fn read_bounded_multi_chunk_with_cap() {
-        // Input spans multiple CHUNK_SIZE (8 KiB) chunks under a cap.
-        let input = vec![0xAA_u8; 3 * CHUNK_SIZE + 100];
+        // Larger than any single read the standard library issues at first.
+        let input = vec![0xAA_u8; 3 * 8 * 1024 + 100];
         let mut cursor = Cursor::new(input.as_slice());
 
         let result = read_bounded(&mut cursor, Some(input.len() + 1024)).unwrap();
