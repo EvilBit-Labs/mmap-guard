@@ -10,7 +10,7 @@ In your crate's `Cargo.toml`:
 
 ```toml
 [dependencies]
-mmap-guard = { version = "0.1", optional = true }
+mmap-guard = { version = "0.3", optional = true }
 
 [features]
 mmap = ["dep:mmap-guard"]
