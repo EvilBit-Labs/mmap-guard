@@ -39,7 +39,7 @@ Add to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-mmap-guard = "0.1"
+mmap-guard = "0.3"
 ```
 
 ### Usage
