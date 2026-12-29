@@ -87,6 +87,6 @@ Referenced from [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md) --
 
 - `load("-")` delegates to `load_stdin(Some(1_073_741_824))` (1 GiB default cap). Callers needing a custom limit should call `load_stdin(Some(n))` directly.
 - `load_stdin(max_bytes)` takes `Option<usize>` -- `None` = unlimited, `Some(n)` = hard cap returning `InvalidData` on overflow.
-- The bounded read uses a 1-byte probe at the cap boundary to distinguish exact-fit EOF from genuine overflow.
+- The bounded read takes at most `cap + 1` bytes (`take(cap + 1).read_to_end`): the extra byte distinguishes exact-fit EOF from genuine overflow. `read_to_end` retries `ErrorKind::Interrupted`; do not go back to a hand-written `read` loop, which returned that error to the caller (#131).
 - Do not call `load("-")` in unit tests — it reads real process stdin, which may block or behave inconsistently across test runners. Use `read_bounded` with a `Cursor` to test the stdin data path, and `resolve_source` to test the routing logic.
 - To integration-test `load("-")`, spawn the test binary as a subprocess with piped stdin and an env-var guard. The test harness writes its own output to stdout, so use a temp file (not stdout) for child-to-parent data transfer.
