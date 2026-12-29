@@ -55,4 +55,4 @@ Loads data from a file path using memory mapping. If `path` is `"-"`, delegates 
 pub fn load_stdin(max_bytes: Option<usize>) -> io::Result<FileData>
 ```
 
-Reads stdin in bounded chunks into a heap-allocated buffer. If `max_bytes` is `Some(n)`, returns an `InvalidData` error if stdin exceeds `n` bytes (no partial data returned). `None` reads to EOF with no limit. Returns `FileData::Loaded`.
+Reads stdin into a heap-allocated buffer, retrying reads interrupted by a signal. If `max_bytes` is `Some(n)`, returns an `InvalidData` error if stdin exceeds `n` bytes (no partial data returned). `None` reads to EOF with no limit. Returns `FileData::Loaded`.
