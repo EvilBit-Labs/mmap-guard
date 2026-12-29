@@ -126,7 +126,7 @@ merge_protections:
       - check-success = coverage
 
   - name: Do not merge outdated PRs
-    description: Make sure PRs are within 10 commits of the base branch before merging
+    description: Make sure PRs are within 3 commits of the base branch before merging
     if:
       - base = main
     success_conditions:
