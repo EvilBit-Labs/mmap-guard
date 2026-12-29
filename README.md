@@ -71,14 +71,14 @@ let data = load("input.txt")?;
 
 ```mermaid
 graph TD
-    load["load(path)"] -->|path == &quot;-&quot;| load_stdin
+    load["load(path)"] -->|"path == #quot;-#quot;"| load_stdin
     load -->|other paths| map_file
     load_stdin["load_stdin(max_bytes)"] --> FileData
     map_file["map_file()"] --> unsafe["unsafe { Mmap::map() }"]
     map_file -->|empty file| FileData
-    unsafe --> FileData["FileData<br/>Deref&lt;Target=[u8]&gt;"]
+    unsafe --> FileData["FileData<br/>Deref#lt;Target=[u8]#gt;"]
     FileData --- Mapped["Mapped(Mmap, File)"]
-    FileData --- Loaded["Loaded(Vec&lt;u8&gt;)"]
+    FileData --- Loaded["Loaded(Vec#lt;u8#gt;)"]
 ```
 
 | Module             | Purpose                                                               |
