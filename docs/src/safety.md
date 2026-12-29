@@ -7,12 +7,15 @@ This crate exists to **isolate** the single `unsafe` operation behind a hardened
 The crate contains exactly **one** `unsafe` block in `src/map.rs`:
 
 ```rust,ignore
-// SAFETY: The file is opened read-only — no mutable aliasing is possible.
-// A shared advisory lock is acquired before mapping to reduce (though not
-// eliminate) the SIGBUS risk from concurrent truncation. Both the `Mmap`
-// and the lock-owning `File` are moved into the returned `FileData`, ensuring
-// the lock and mapping live and die together. Callers receive `&[u8]` with
-// a lifetime tied to `FileData`, preventing use-after-unmap.
+// SAFETY: The file is opened read-only, so this crate creates no mutable
+// alias of the mapping. A shared advisory lock is acquired before mapping;
+// it stops cooperating writers from truncating or rewriting the file, but
+// a process that ignores the lock can still do either (SIGBUS on
+// truncation, changed bytes on overwrite). That residual risk is
+// documented and accepted. Both the `Mmap` and the lock-owning `File` are
+// moved into the returned `FileData`, ensuring the lock and mapping live
+// and die together. Callers receive `&[u8]` with a lifetime tied to
+// `FileData`, preventing use-after-unmap.
 let mmap = unsafe { Mmap::map(&file)? };
 ```
 
@@ -22,7 +25,7 @@ The safety of `memmap2::Mmap::map()` relies on these conditions, all of which mm
 
 | Invariant                   | How it's upheld                                                                                                                                                        |
 | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| File opened read-only       | `File::open()` opens in read-only mode                                                                                                                                 |
+| File opened read-only       | `OpenOptions` opens in read-only mode                                                                                                                                  |
 | File descriptor stays alive | `File` is kept alive by the caller through `FileData`                                                                                                                  |
 | No use-after-unmap          | `&[u8]` lifetime is tied to `FileData` via `Deref`                                                                                                                     |
 | No mutable aliasing         | Only read-only mappings are created                                                                                                                                    |

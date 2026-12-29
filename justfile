@@ -106,6 +106,7 @@ build-release:
 
 test:
     @{{ mise_exec }} cargo nextest run --workspace --no-capture
+    @{{ mise_exec }} cargo test --workspace --doc
 
 test-ci:
     @{{ mise_exec }} cargo nextest run --workspace --no-capture

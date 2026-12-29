@@ -79,7 +79,7 @@ If the hooks modify files (e.g., formatting), re-stage and commit again.
 The GitHub Actions CI runs on every push to `main` and on pull requests:
 
 1. **quality** — rustfmt + clippy
-2. **test** — nextest + release build
+2. **test** — nextest + doctests + release build
 3. **test-cross-platform** — Linux (x2), macOS, Windows
 4. **coverage** — llvm-cov uploaded to Codecov
 

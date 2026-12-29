@@ -111,7 +111,7 @@ The safety of `memmap2::Mmap::map()` relies on these conditions, all of which mm
 
 | Invariant                   | How It's Upheld                                                                                                         |
 | --------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| File opened read-only       | `File::open()` opens in read-only mode                                                                                  |
+| File opened read-only       | `OpenOptions` opens in read-only mode                                                                                   |
 | File descriptor stays alive | `File` is kept alive in a private field of `FileData` for the full mapping lifetime                                     |
 | No use-after-unmap          | `&[u8]` lifetime is tied to `FileData` via `Deref`                                                                      |
 | No mutable aliasing         | Only read-only mappings are created                                                                                     |

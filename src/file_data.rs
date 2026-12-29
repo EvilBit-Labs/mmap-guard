@@ -1,6 +1,7 @@
 //! The [`FileData`] type — a unified read-only view over memory-mapped and
 //! heap-allocated file data.
 
+use std::fmt;
 use std::fs::File;
 use std::ops::Deref;
 
@@ -25,10 +26,25 @@ use memmap2::Mmap;
 /// together and neither can be taken out. A value can only be obtained from
 /// this crate's functions.
 ///
-/// ```compile_fail
+/// ```compile_fail,E0599
 /// // The backing store cannot be named or built from outside the crate.
 /// let data = mmap_guard::FileData::Loaded(vec![1, 2, 3]);
 /// ```
+///
+/// ```compile_fail,E0599
+/// // Nor can a mapped value be matched apart to reach the map or the file.
+/// let data = mmap_guard::map_file("example.bin").unwrap();
+/// if let mmap_guard::FileData::Mapped(_map, _file) = data {}
+/// ```
+///
+/// ```compile_fail,E0616
+/// // The field that holds the backing store is private.
+/// let data = mmap_guard::map_file("example.bin").unwrap();
+/// let _backing = &data.0;
+/// ```
+///
+/// `Debug` output shows only which backing store is in use and the length,
+/// never the bytes.
 ///
 /// # Examples
 ///
@@ -40,18 +56,19 @@ use memmap2::Mmap;
 /// println!("first byte: {:?}", bytes.first());
 /// println!("zero-copy: {}", data.is_mapped());
 /// ```
-#[derive(Debug)]
 pub struct FileData(Inner);
 
-#[derive(Debug)]
 enum Inner {
     /// A read-only memory map, with the file handle that holds its advisory
-    /// lock for as long as the map lives.
+    /// lock for as long as the map lives. Field order matters: the map is
+    /// dropped before the lock is released.
     Mapped(Mmap, File),
     Loaded(Vec<u8>),
 }
 
 impl FileData {
+    /// `file` must be the handle `mmap` was created from, still holding its
+    /// shared advisory lock.
     pub(crate) const fn mapped(mmap: Mmap, file: File) -> Self {
         Self(Inner::Mapped(mmap, file))
     }
@@ -78,6 +95,17 @@ impl Deref for FileData {
             Inner::Mapped(mmap, _file) => mmap,
             Inner::Loaded(vec) => vec,
         }
+    }
+}
+
+// Hand-written so that formatting a value never dumps the bytes (stdin loads
+// can be 1 GiB) or leaks the file path and descriptor.
+impl fmt::Debug for FileData {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("FileData")
+            .field("mapped", &self.is_mapped())
+            .field("len", &self.len())
+            .finish()
     }
 }
 
@@ -116,6 +144,12 @@ mod tests {
         let data = FileData::loaded(vec![1, 2, 3]);
         let bytes: &[u8] = data.as_ref();
         assert_eq!(bytes, &[1, 2, 3]);
+    }
+
+    #[test]
+    fn debug_shows_backing_store_and_length_not_the_bytes() {
+        let data = FileData::loaded(vec![0xDE, 0xAD, 0xBE, 0xEF]);
+        assert_eq!(format!("{data:?}"), "FileData { mapped: false, len: 4 }");
     }
 
     #[test]

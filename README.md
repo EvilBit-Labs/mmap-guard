@@ -98,7 +98,7 @@ graph TD
 
 This crate contains exactly **one** `unsafe` block — the call to `memmap2::Mmap::map()`. The safety contract is maintained through:
 
-- File opened read-only (`File::open()`)
+- File opened read-only (`OpenOptions` with `read(true)`)
 - Shared advisory lock acquired via `fs4` before mapping — contention returns `io::ErrorKind::WouldBlock`
 - File descriptor and lock held through ownership inside `FileData`, whose fields are private so the two cannot be separated — released on drop
 - No mutable aliasing (read-only mappings only)

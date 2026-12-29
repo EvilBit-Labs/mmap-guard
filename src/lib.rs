@@ -44,8 +44,8 @@
 //! # Safety
 //!
 //! This crate contains exactly **one** `unsafe` block: the call to
-//! [`memmap2::Mmap::map()`]. See the [`map_file`] documentation for the full
-//! safety argument.
+//! [`memmap2::Mmap::map()`]. See [`map_file`] for the known limitations; the
+//! safety argument is the `// SAFETY:` comment on that call in `src/map.rs`.
 //!
 //! # Known Limitations
 //!

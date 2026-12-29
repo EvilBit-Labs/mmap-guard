@@ -6,7 +6,7 @@ This file provides guidance to AI coding assistants when working with code in th
 
 ## Project Overview
 
-`mmap-guard` is a Rust library that wraps `memmap2::Mmap::map()` behind a safe API, so downstream crates can use `#![forbid(unsafe_code)]` while still benefiting from zero-copy file access. See KICKOFF.md for the full design spec and API sketch.
+`mmap-guard` is a Rust library that wraps `memmap2::Mmap::map()` behind a safe API, so downstream crates can use `#![forbid(unsafe_code)]` while still benefiting from zero-copy file access.
 
 The core motivation is **isolation**: by centralizing the unsafe boundary in a single, focused crate, we can concentrate testing, fuzzing, and hardening efforts on that one point. This library should provide all reasonable protections against common mmap threats (SIGBUS from truncation, zero-size inputs, permission errors) so consumers don't have to reason about them.
 
@@ -124,7 +124,7 @@ The `__fuzz` feature exposes `read_bounded` (normally private) as `#[doc(hidden)
 All dev workflows use `just` (see `justfile`):
 
 - `just ci-check` — full local CI parity (fmt, clippy, test, audit, coverage)
-- `just test` / `just test-ci` — run nextest
+- `just test` / `just test-ci` — run nextest, then doctests (`cargo test --doc`; nextest skips them)
 - `just coverage` / `just coverage-check` — llvm-cov (85% threshold)
 - `just lint` — fmt + clippy + actionlint + markdownlint
 - `just audit` / `just deny` — security checks
