@@ -1,7 +1,7 @@
 //! Convenience functions for loading data from files or stdin.
 //!
 //! [`load`] is the recommended entry point for CLI tools that accept both file
-//! paths and piped input. It memory-maps regular files for zero-copy access and
+//! paths and piped input. It memory-maps non-empty regular files for zero-copy access and
 //! reads stdin into a heap buffer when the path is `"-"`.
 
 use std::io::{self, Read};
@@ -85,8 +85,11 @@ pub fn read_bounded<R: Read>(reader: &mut R, max_bytes: Option<usize>) -> io::Re
 
 /// Load data from a file path, using memory mapping when possible.
 ///
-/// When `path` is not `"-"`, it must point to a non-empty, readable file;
-/// this delegates to [`map_file`] for zero-copy access.
+/// When `path` is not `"-"`, it must point to a readable file; this delegates
+/// to [`map_file`], which maps a non-empty file for zero-copy access.
+///
+/// Empty input is not an error from either source: an empty file and an empty
+/// stdin both return an empty [`FileData`]. Check `is_empty()` before indexing.
 ///
 /// If `path` is `"-"`, stdin is read into a heap buffer with a default
 /// 1 GiB limit via [`load_stdin`]. For a custom byte limit, call
@@ -100,9 +103,9 @@ pub fn read_bounded<R: Read>(reader: &mut R, max_bytes: Option<usize>) -> io::Re
 /// |---|---|
 /// | File not found | `NotFound` (OS-native) |
 /// | Permission denied | `PermissionDenied` (OS-native) |
-/// | File is empty | `InvalidInput` |
+/// | Size is zero but the path is not an empty regular file | `InvalidInput` |
 /// | Advisory lock not immediately available | `WouldBlock` |
-/// | `mmap` syscall failure | OS-native kind |
+/// | Any other failure from [`map_file`] (lock, metadata, `mmap`) | OS-native kind |
 /// | Stdin read I/O error | OS-native kind |
 /// | Stdin input exceeds 1 GiB | `InvalidData` |
 ///
@@ -197,11 +200,11 @@ mod tests {
     }
 
     #[test]
-    fn load_rejects_empty_file() {
+    fn load_returns_empty_for_empty_file() {
         let tmp = NamedTempFile::new().expect("failed to create temp file");
 
-        let err = load(tmp.path()).unwrap_err();
-        assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
+        let data = load(tmp.path()).expect("empty file should succeed");
+        assert!(data.is_empty(), "expected zero bytes");
     }
 
     #[test]
@@ -312,51 +315,52 @@ mod tests {
         }
 
         let current_exe = std::env::current_exe().expect("failed to get current exe");
-        let payload = b"hello from stdin";
+        // An empty stdin is a valid, empty result.
+        for payload in [b"hello from stdin".as_slice(), b""] {
+            // Temp file the child will write its loaded bytes to.
+            let out_file = NamedTempFile::new().expect("failed to create output temp file");
+            let out_path = out_file.path().to_owned();
 
-        // Temp file the child will write its loaded bytes to.
-        let out_file = NamedTempFile::new().expect("failed to create output temp file");
-        let out_path = out_file.path().to_owned();
+            let mut child = Command::new(&current_exe)
+                .env("__MMAP_GUARD_STDIN_OUT", &out_path)
+                .arg("--exact")
+                .arg("load::tests::load_dash_routes_to_stdin")
+                .stdin(Stdio::piped())
+                .stdout(Stdio::null())
+                .stderr(Stdio::piped())
+                .spawn()
+                .expect("failed to spawn child");
 
-        let mut child = Command::new(&current_exe)
-            .env("__MMAP_GUARD_STDIN_OUT", &out_path)
-            .arg("--exact")
-            .arg("load::tests::load_dash_routes_to_stdin")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::null())
-            .stderr(Stdio::piped())
-            .spawn()
-            .expect("failed to spawn child");
+            // Write payload then close stdin so the child sees EOF.
+            {
+                let child_stdin = child.stdin.as_mut().expect("missing child stdin");
+                child_stdin
+                    .write_all(payload)
+                    .expect("failed to write to child stdin");
+            }
+            drop(child.stdin.take());
 
-        // Write payload then close stdin so the child sees EOF.
-        {
-            let child_stdin = child.stdin.as_mut().expect("missing child stdin");
-            child_stdin
-                .write_all(payload)
-                .expect("failed to write to child stdin");
+            let output = child.wait_with_output().expect("failed to wait on child");
+            assert!(
+                output.status.success(),
+                "child exited with failure: {}\nstderr: {}",
+                output.status,
+                String::from_utf8_lossy(&output.stderr),
+            );
+
+            let written = fs::read(&out_path).expect("failed to read child output file");
+            assert_eq!(
+                written, payload,
+                "child output did not match expected payload"
+            );
         }
-        drop(child.stdin.take());
-
-        let output = child.wait_with_output().expect("failed to wait on child");
-        assert!(
-            output.status.success(),
-            "child exited with failure: {}\nstderr: {}",
-            output.status,
-            String::from_utf8_lossy(&output.stderr),
-        );
-
-        let written = fs::read(&out_path).expect("failed to read child output file");
-        assert_eq!(
-            written, payload,
-            "child output did not match expected payload"
-        );
     }
 
     #[test]
     fn read_bounded_zero_cap_empty_input_succeeds() {
         let mut cursor = Cursor::new(b"".as_slice());
         let result = read_bounded(&mut cursor, Some(0)).unwrap();
-        assert!(result.is_empty());
+        assert_eq!(result, b"");
     }
 
     #[test]

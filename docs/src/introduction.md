@@ -8,7 +8,7 @@ Projects that enforce `#![forbid(unsafe_code)]` cannot call `memmap2::Mmap::map(
 
 **mmap-guard** bridges this gap: one crate owns the unsafe boundary, every consumer gets a safe API.
 
-Beyond simply wrapping the `unsafe` call, the goal is **isolation**. By centralizing the unsafe boundary in a single, focused crate, we can concentrate testing, fuzzing, and hardening efforts on that one point. mmap-guard should provide all reasonable protections against common mmap threats — SIGBUS from file truncation, empty file panics, permission errors — so that consumers don't have to reason about them.
+Beyond simply wrapping the `unsafe` call, the goal is **isolation**. By centralizing the unsafe boundary in a single, focused crate, we can concentrate testing, fuzzing, and hardening efforts on that one point. mmap-guard should provide all reasonable protections against common mmap threats — SIGBUS from file truncation, zero-size inputs, permission errors — so that consumers don't have to reason about them.
 
 ## What It Does
 

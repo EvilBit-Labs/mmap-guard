@@ -19,21 +19,10 @@ fuzz_target!(|data: &[u8]| {
         return; // I/O failure on temp file — not interesting
     }
 
-    match map_file(tmp.path()) {
-        Ok(mapped) => {
-            // Round-trip integrity: mapped bytes must equal what we wrote.
-            assert_eq!(&*mapped, data, "round-trip mismatch");
-        }
-        Err(e) => {
-            // Empty files cannot be mapped — the only error expected in this
-            // context (no lock contention on fresh temp files). Any other error
-            // indicates an environmental issue worth investigating.
-            assert_eq!(
-                e.kind(),
-                std::io::ErrorKind::InvalidInput,
-                "unexpected error kind: {e}",
-            );
-            assert!(data.is_empty(), "got InvalidInput but data was non-empty");
-        }
-    }
+    // No error is expected: a fresh temp file has no lock contention, and an
+    // empty file loads as zero bytes.
+    let mapped = map_file(tmp.path()).expect("map_file failed on a fresh temp file");
+
+    // Round-trip integrity: mapped bytes must equal what we wrote.
+    assert_eq!(&*mapped, data, "round-trip mismatch");
 });

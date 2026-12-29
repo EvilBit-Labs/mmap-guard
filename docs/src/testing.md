@@ -20,11 +20,11 @@ just test-all
 
 Tests are co-located with their source modules using `#[cfg(test)]` blocks:
 
-| Module         | Tests                                                                                                            |
-| -------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `file_data.rs` | `Deref`/`AsRef` impls, empty variant                                                                             |
-| `map.rs`       | Successful mapping, empty file rejection, missing file                                                           |
-| `load.rs`      | File loading via mmap, stdin handling with byte caps, path resolution (`"-"` routing), empty/missing file errors |
+| Module         | Tests                                                                                                                         |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `file_data.rs` | `Deref`/`AsRef` impls, empty variant                                                                                          |
+| `map.rs`       | Successful mapping, empty file handling, zero-size device rejection, missing file                                             |
+| `load.rs`      | File loading via mmap, stdin handling with byte caps, path resolution (`"-"` routing), empty file result, missing file errors |
 
 ### Clippy in Tests
 
@@ -98,28 +98,20 @@ When adding tests, follow these patterns:
 1. Use `tempfile::NamedTempFile` for tests that need real files on disk
 2. Test both success and error paths
 3. Assert specific `io::ErrorKind` values for error cases:
-   - `InvalidInput` for empty files
+   - `InvalidInput` for a zero-size input that is not an empty regular file
    - `InvalidData` when stdin exceeds `max_bytes` limit in `load_stdin`
    - `WouldBlock` for advisory lock contention from `map_file`
 4. Check the correct `FileData` variant is returned (`Mapped` vs `Loaded`)
 
 ### Testing Lock Contention
 
-Testing lock contention requires spawning a subprocess to hold an exclusive lock. This is necessary because `flock()` locks don't conflict within the same process on macOS — locks are per open-file-description, and different file descriptors in the same process do not contend.
-
-Use a subprocess lock holder (e.g., `python3 -c "import fcntl; ..."`) to acquire an exclusive lock, then verify that `map_file` returns `WouldBlock`:
+Hold an exclusive lock through a second `File` handle in the test, then verify that `map_file` returns `WouldBlock`. Advisory locks belong to the handle that took them, so two handles on the same file contend even inside one process, on Linux, macOS and Windows. No subprocess is needed.
 
 ```rust,ignore
-let mut child = Command::new("python3")
-    .arg("-c")
-    .arg("import fcntl, os, sys; \
-          fd = os.open(sys.argv[1], os.O_RDONLY); \
-          fcntl.flock(fd, fcntl.LOCK_EX); \
-          sys.stdout.write('locked\\n'); sys.stdout.flush(); \
-          sys.stdin.readline()")
-    .arg(&path)
-    .stdin(Stdio::piped())
-    .stdout(Stdio::piped())
-    .spawn()
-    .expect("failed to spawn lock holder");
+let holder = File::open(&path).expect("failed to open lock holder");
+fs4::FileExt::lock(&holder).expect("failed to take exclusive lock");
+
+let err = map_file(&path).unwrap_err();
+assert_eq!(err.kind(), io::ErrorKind::WouldBlock);
+// The lock is released when `holder` is dropped.
 ```

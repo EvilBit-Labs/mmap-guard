@@ -3,8 +3,8 @@
 
 set windows-shell := ["powershell.exe", "-c"]
 set shell := ["bash", "-c"]
-set dotenv-load := true
-set ignore-comments := true
+set dotenv-load
+set ignore-comments
 
 # Use mise to manage all dev tools
 # See mise.toml for tool versions
@@ -75,7 +75,7 @@ lint-actions:
 
 lint-docs:
     @{{ mise_exec }} markdownlint-cli2 docs/**/*.md README.md
-    @{{ mise_exec }} lychee docs/**/*.md README.md
+    @{{ mise_exec }} lychee --exclude 'docs/api/' docs/**/*.md README.md
 
 alias lint-just := lint-justfile
 

@@ -8,7 +8,7 @@ This file provides guidance to AI coding assistants when working with code in th
 
 `mmap-guard` is a Rust library that wraps `memmap2::Mmap::map()` behind a safe API, so downstream crates can use `#![forbid(unsafe_code)]` while still benefiting from zero-copy file access. See KICKOFF.md for the full design spec and API sketch.
 
-The core motivation is **isolation**: by centralizing the unsafe boundary in a single, focused crate, we can concentrate testing, fuzzing, and hardening efforts on that one point. This library should provide all reasonable protections against common mmap threats (SIGBUS from truncation, empty files, permission errors) so consumers don't have to reason about them.
+The core motivation is **isolation**: by centralizing the unsafe boundary in a single, focused crate, we can concentrate testing, fuzzing, and hardening efforts on that one point. This library should provide all reasonable protections against common mmap threats (SIGBUS from truncation, zero-size inputs, permission errors) so consumers don't have to reason about them.
 
 Key design constraints:
 
@@ -67,10 +67,10 @@ The crate is a thin library with four source files:
 
 - `src/lib.rs` — crate-level docs, re-exports public API
 - `src/file_data.rs` — `FileData` enum (`Mapped(Mmap, File)` | `Loaded(Vec<u8>)`), `Deref<Target=[u8]>`, `AsRef<[u8]>`
-- `src/map.rs` — `map_file()` with pre-flight stat check; contains the single `unsafe` block
+- `src/map.rs` — `map_file()` with advisory lock and pre-flight size check; contains the single `unsafe` block
 - `src/load.rs` — `load()` routes `"-"` to `load_stdin(Some(1 GiB))`; other paths to `map_file()`. `load_stdin(max_bytes)` reads stdin into a heap buffer with optional byte cap
 
-Runtime dependencies: `memmap2`, `fs4` (advisory file locking). Dev-dependencies: `tempfile`, `proptest`.
+Runtime dependencies: `memmap2`, `fs4` (advisory file locking), and on Unix `libc` (for `O_NONBLOCK` on open). Dev-dependencies: `tempfile`, `proptest`.
 
 ## Fuzzing & Property Tests
 

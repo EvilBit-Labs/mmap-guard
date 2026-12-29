@@ -2,11 +2,11 @@
 
 This document provides a structured argument that mmap-guard meets its security requirements.
 
-### Frameworks Referenced
+## Frameworks Referenced
 
 This assurance case draws on three complementary frameworks:
 
-- **[NIST IR 7608](https://csrc.nist.gov/publications/detail/nistir/7608/final)** -- structured assurance case model. Provides the overall argument structure (security requirements, threat model, trust boundaries, countermeasures).
+- **[NIST IR 7608](https://doi.org/10.6028/NIST.IR.7608)** -- structured assurance case model. Provides the overall argument structure (security requirements, threat model, trust boundaries, countermeasures).
 - **[NIST SSDF (SP 800-218)](https://csrc.nist.gov/pubs/sp/800/218/final)** -- Secure Software Development Framework. Maps our development practices to the four SSDF practice groups (PO, PS, PW, RV). See [Section 10](#10-ssdf-practice-mapping).
 - **[SLSA v1.0](https://slsa.dev/spec/v1.0/levels)** -- Supply-chain Levels for Software Artifacts. Defines progressive build integrity levels. See [Section 11](#11-slsa-build-level-assessment).
 
@@ -18,7 +18,7 @@ mmap-guard is a safe wrapper around `memmap2::Mmap::map()` that isolates the sin
 2. **SR-2**: Must not allow use-after-unmap of memory-mapped regions
 3. **SR-3**: Must not create mutable aliasing of mapped memory
 4. **SR-4**: Must not allow path traversal via file path arguments
-5. **SR-5**: Must validate all pre-flight conditions (non-empty, permissions) before the `unsafe` mmap call
+5. **SR-5**: Must validate all pre-flight conditions (advisory lock, non-zero size, permissions) before the `unsafe` mmap call
 6. **SR-6**: Must hold advisory locks for the full lifetime of the mapping
 7. **SR-7**: Must not leak file descriptors or mappings across `FileData` instances
 
@@ -44,7 +44,7 @@ mmap-guard is a safe wrapper around `memmap2::Mmap::map()` that isolates the sin
 | ---- | ------------------------------------------------------------------------ | ---------------- |
 | AV-1 | Crafted file triggers undefined behavior in the `unsafe` mmap call       | SR-1             |
 | AV-2 | Concurrent truncation causes SIGBUS (Unix) or access violation (Windows) | SR-1             |
-| AV-3 | Empty file causes panic in mapping                                       | SR-1, SR-5       |
+| AV-3 | Zero-size input reaches the mapping call or is misreported as empty      | SR-1, SR-5       |
 | AV-4 | TOCTOU race between stat check and mmap call                             | SR-5             |
 | AV-5 | Compromised dependency introduces unsafe code                            | SR-1, SR-2, SR-3 |
 
@@ -60,17 +60,20 @@ flowchart TD
     end
 
     subgraph mmap-guard["mmap-guard (Trusted Zone)"]
-        PF["Pre-flight Checks<br/>exists, non-empty, permissions"]
+        PF["Open<br/>exists, permissions"]
         AL["Advisory Locking<br/>fs4 try_lock_shared"]
+        SZ["Size Check<br/>empty file: Loaded; other zero-size: InvalidInput"]
         UB["Unsafe Boundary<br/>single Mmap::map() call"]
-        FD["FileData<br/>Mmap + File lifetime coupling"]
+        FD["FileData<br/>Mapped: Mmap + File; Loaded: Vec"]
     end
 
     FP -- "path" --> PF
     FC -- "file bytes" --> UB
     CP -- "filesystem ops" --> AL
-    PF -- "validated file" --> AL
-    AL -- "locked file" --> UB
+    PF -- "opened file" --> AL
+    AL -- "locked file" --> SZ
+    SZ -- "non-empty file" --> UB
+    SZ -- "empty buffer" --> FD
     UB -- "mapped region" --> FD
 
     style Untrusted fill:#4a1a1a,stroke:#ef5350,color:#e0e0e0,stroke-width:2px
@@ -81,16 +84,16 @@ All data crossing the trust boundary (file paths, file contents) is treated as u
 
 ## 4. Secure Design Principles (Saltzer and Schroeder)
 
-| Principle                       | How Applied                                                                                                                                                                                    |
-| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Economy of mechanism**        | Thin wrapper with 4 source files and 2 runtime dependencies (`memmap2`, `fs4`). No plugin system, no network I/O, no configuration files.                                                      |
-| **Fail-safe defaults**          | Pre-flight checks reject empty files and permission errors before reaching `unsafe` code. Advisory lock uses `try_lock_shared` (non-blocking), returning `WouldBlock` rather than deadlocking. |
-| **Complete mediation**          | Every file path goes through the full open -> stat -> lock -> map pipeline. No shortcut paths bypass validation.                                                                               |
-| **Open design**                 | Fully open source (Apache-2.0). Security does not depend on obscurity. All safety mechanisms are publicly documented.                                                                          |
-| **Separation of privilege**     | `map.rs` (unsafe boundary) and `load.rs` (convenience layer) are separate modules with distinct responsibilities.                                                                              |
-| **Least privilege**             | Read-only mappings only. No mutable or writable mappings are created. No write, execute, or network capabilities.                                                                              |
-| **Least common mechanism**      | No shared mutable state. Each `FileData` instance is independent with its own file descriptor and advisory lock.                                                                               |
-| **Psychological acceptability** | Standard `io::Result` error handling. Familiar `Deref<Target=[u8]>` API. Consumers treat `FileData` as `&[u8]` without caring about the backing storage.                                       |
+| Principle                       | How Applied                                                                                                                                                                                                                                                                            |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Economy of mechanism**        | Thin wrapper with 4 source files and 2 runtime dependencies (`memmap2`, `fs4`), plus `libc` on Unix for one open flag. No plugin system, no network I/O, no configuration files.                                                                                                       |
+| **Fail-safe defaults**          | Pre-flight checks keep zero-size inputs and permission errors from reaching `unsafe` code: an empty file is returned as an empty buffer, and other zero-size inputs are rejected. Advisory lock uses `try_lock_shared` (non-blocking), returning `WouldBlock` rather than deadlocking. |
+| **Complete mediation**          | Every file path goes through the full open -> lock -> stat -> map pipeline. An empty regular file returns an empty buffer after the stat and is never mapped; no path bypasses validation.                                                                                             |
+| **Open design**                 | Fully open source (Apache-2.0). Security does not depend on obscurity. All safety mechanisms are publicly documented.                                                                                                                                                                  |
+| **Separation of privilege**     | `map.rs` (unsafe boundary) and `load.rs` (convenience layer) are separate modules with distinct responsibilities.                                                                                                                                                                      |
+| **Least privilege**             | Read-only mappings only. No mutable or writable mappings are created. No write, execute, or network capabilities.                                                                                                                                                                      |
+| **Least common mechanism**      | No shared mutable state. Each `FileData::Mapped` instance owns its own file descriptor and advisory lock; `Loaded` owns only its buffer.                                                                                                                                               |
+| **Psychological acceptability** | Standard `io::Result` error handling. Familiar `Deref<Target=[u8]>` API. Consumers treat `FileData` as `&[u8]` without caring about the backing storage.                                                                                                                               |
 
 ## 5. The Unsafe Boundary
 
@@ -124,10 +127,10 @@ The safety of `memmap2::Mmap::map()` relies on these conditions, all of which mm
 | CWE-476 | NULL pointer dereference  | Rust's `Option` type eliminates null pointer dereferences at compile time.                                                                                                            | Mitigated           |
 | CWE-125 | Out-of-bounds read        | Memory-mapped regions have a known size derived from `File::metadata()`. `Deref` returns a slice with correct bounds.                                                                 | Mitigated           |
 | CWE-22  | Path traversal            | Read-only access only. Paths are resolved by `std::fs::File::open()` with no path construction from file contents.                                                                    | Mitigated           |
-| CWE-20  | Improper input validation | Pre-flight checks validate file existence, non-empty size, and permissions before the `unsafe` call.                                                                                  | Mitigated           |
-| CWE-400 | Resource exhaustion       | Empty file pre-check prevents zero-length mapping. `try_lock_shared` returns `WouldBlock` instead of blocking indefinitely.                                                           | Mitigated           |
+| CWE-20  | Improper input validation | Pre-flight checks validate file existence, non-zero size, and permissions before the `unsafe` call.                                                                                   | Mitigated           |
+| CWE-400 | Resource exhaustion       | Zero-size pre-check prevents zero-length mapping. `try_lock_shared` returns `WouldBlock` instead of blocking indefinitely.                                                            | Mitigated           |
 | CWE-190 | Integer overflow          | File size comes from OS metadata via `std::fs::Metadata::len()`, which returns `u64`. No manual arithmetic on sizes.                                                                  | Mitigated           |
-| CWE-362 | Race condition (TOCTOU)   | Advisory lock acquired between stat check and mmap call reduces the window. Fully preventing TOCTOU requires OS-level guarantees beyond advisory locking.                             | Partially mitigated |
+| CWE-362 | Race condition (TOCTOU)   | Advisory lock acquired before the size check and mmap call reduces the window. Fully preventing TOCTOU requires OS-level guarantees beyond advisory locking.                          | Partially mitigated |
 | CWE-787 | Out-of-bounds write       | Not applicable -- only read-only mappings are created. No writes to mapped memory.                                                                                                    | N/A                 |
 | CWE-78  | OS command injection      | Not applicable -- no shell invocation or command execution.                                                                                                                           | N/A                 |
 | CWE-89  | SQL injection             | Not applicable -- no database.                                                                                                                                                        | N/A                 |

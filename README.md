@@ -24,12 +24,12 @@ mmap-guard puts that one unsafe call in a single crate, so the testing and fuzzi
 
 ## Features
 
-- **Safe mmap construction** — wraps `memmap2::Mmap::map()` with pre-flight checks (empty file detection, permission errors)
+- **Safe mmap construction** — wraps `memmap2::Mmap::map()` with pre-flight checks (advisory locking, empty file handling, permission errors)
 - **Advisory file locking** — acquires a shared advisory lock (via `fs4`) before mapping; returns `io::ErrorKind::WouldBlock` on lock contention
 - **Platform quirk mitigation** — documents and (where possible) mitigates SIGBUS/access violations from file truncation
-- **Unified read API** — returns `&[u8]` whether backed by mmap or a heap buffer (for stdin/non-seekable inputs)
+- **Unified read API** — returns `&[u8]` whether backed by mmap or a heap buffer (stdin, or an empty file)
 - **Zero unsafe for consumers** — exactly one `unsafe` block, fully documented with a `// SAFETY:` comment
-- **Minimal dependencies** — `memmap2` and `fs4` at runtime
+- **Minimal dependencies** — `memmap2` and `fs4` at runtime, plus `libc` on Unix
 
 ## Quick Start
 
@@ -49,9 +49,8 @@ use mmap_guard::map_file;
 
 // Memory-map a file — returns FileData that derefs to &[u8]
 let data = map_file("large-file.bin")?;
-assert!(!data.is_empty());
-// Use it like any byte slice
-println!("first byte: {:#04x}", data[0]);
+// Use it like any byte slice (an empty file gives an empty slice)
+println!("first byte: {:?}", data.first());
 ```
 
 For CLI tools that accept both file paths and stdin:
@@ -76,17 +75,18 @@ graph TD
     load -->|other paths| map_file
     load_stdin["load_stdin(max_bytes)"] --> FileData
     map_file["map_file()"] --> unsafe["unsafe { Mmap::map() }"]
+    map_file -->|empty file| FileData
     unsafe --> FileData["FileData<br/>Deref&lt;Target=[u8]&gt;"]
     FileData --- Mapped["Mapped(Mmap, File)"]
     FileData --- Loaded["Loaded(Vec&lt;u8&gt;)"]
 ```
 
-| Module             | Purpose                                                             |
-| ------------------ | ------------------------------------------------------------------- |
-| `src/lib.rs`       | Crate-level docs, re-exports public API                             |
-| `src/map.rs`       | `map_file()` with pre-flight stat check; the single `unsafe` block  |
-| `src/load.rs`      | `load()` routes `"-"` to `load_stdin()`, others to `map_file()`     |
-| `src/file_data.rs` | `FileData` enum (`Mapped(Mmap, File)` / `Loaded`), `Deref`, `AsRef` |
+| Module             | Purpose                                                               |
+| ------------------ | --------------------------------------------------------------------- |
+| `src/lib.rs`       | Crate-level docs, re-exports public API                               |
+| `src/map.rs`       | `map_file()` with lock and size pre-checks; the single `unsafe` block |
+| `src/load.rs`      | `load()` routes `"-"` to `load_stdin()`, others to `map_file()`       |
+| `src/file_data.rs` | `FileData` enum (`Mapped(Mmap, File)` / `Loaded`), `Deref`, `AsRef`   |
 
 ## What It Does NOT Do
 
@@ -104,7 +104,7 @@ This crate contains exactly **one** `unsafe` block — the call to `memmap2::Mma
 - No mutable aliasing (read-only mappings only)
 - `#![deny(clippy::undocumented_unsafe_blocks)]` enforced
 
-See the [safety documentation](https://evilbitlabs.io/mmap-guard/safety.html) for the full contract and known limitations (SIGBUS from concurrent file truncation).
+See the [safety documentation](https://evilbit-labs.github.io/mmap-guard/safety.html) for the full contract and known limitations (SIGBUS from concurrent file truncation).
 
 ## Security
 
@@ -115,7 +115,7 @@ See the [safety documentation](https://evilbitlabs.io/mmap-guard/safety.html) fo
 
 ## Documentation
 
-- [Developer Guide](https://evilbitlabs.io/mmap-guard/) — mdBook documentation
+- [Developer Guide](https://evilbit-labs.github.io/mmap-guard/) — mdBook documentation
 - [API Reference](https://docs.rs/mmap-guard) — docs.rs
 - [GitHub Issues](https://github.com/EvilBit-Labs/mmap-guard/issues)
 

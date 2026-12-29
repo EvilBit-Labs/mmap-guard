@@ -23,7 +23,7 @@ This router exists so those skills remain discoverable by keyword.
 
 ### Rust adjacent (ordered by relevance to *this* crate)
 - **memory safety / the unsafe boundary** → `systems-programming:memory-safety-patterns` — the crate's whole reason to exist; reach for it before touching the single `unsafe` block in `src/map.rs`
-- **error handling on the failure paths** → `ecc:error-handling` — the value proposition is returning `io::Error` *gracefully* instead of crashing: empty file, concurrent truncation (SIGBUS), permission denied, advisory-lock `WouldBlock`
+- **error handling on the failure paths** → `ecc:error-handling` — the value proposition is returning `io::Error` *gracefully* instead of crashing: zero-size special files, concurrent truncation (SIGBUS), permission denied, advisory-lock `WouldBlock`
 - **TDD discipline** → `ecc:tdd-workflow` — the repo mandates write-tests-first; the proptest suites and `fuzz/` targets that harden the boundary live under the DAILY `rust-testing`
 - **security audit / bounty** → `ecc:security-bounty-hunter`, `ecc:security-scan`, `ecc:safety-guard`
 - **benchmark / perf** → `ecc:benchmark`, `ecc:benchmark-methodology`, `ecc:latency-critical-systems`, `ecc:data-throughput-accelerator`

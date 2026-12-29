@@ -19,7 +19,7 @@ use mmap_guard::map_file;
 fn main() -> std::io::Result<()> {
     let data = map_file("large-file.bin")?;
     println!("file size: {} bytes", data.len());
-    println!("first byte: {:#04x}", data[0]);
+    println!("first byte: {:?}", data.first());
     Ok(())
 }
 ```
@@ -59,6 +59,6 @@ fn main() -> std::io::Result<()> {
 [`FileData`](https://docs.rs/mmap-guard/latest/mmap_guard/enum.FileData.html) is an enum with two variants:
 
 - **`Mapped`** — zero-copy memory-mapped data; the original file descriptor is retained to hold a shared advisory lock for the lifetime of the mapping. The advisory lock mitigates (but does not eliminate) the risk of SIGBUS from concurrent file truncation, since non-cooperating processes may ignore advisory locks.
-- **`Loaded`** — heap-allocated buffer (used for stdin/pipes)
+- **`Loaded`** — heap-allocated buffer (used for stdin, and for an empty file)
 
 Both variants implement `Deref<Target = [u8]>` and `AsRef<[u8]>`, so you can use `FileData` anywhere a `&[u8]` is expected without caring which variant is in use.

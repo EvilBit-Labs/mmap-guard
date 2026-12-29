@@ -10,14 +10,17 @@
 //! memory-mapped file or a heap-allocated buffer. Both variants deref to `&[u8]`,
 //! so consumers never need to know which backing store is in use.
 //!
+//! Empty input is valid: an empty file or an empty stdin yields an empty slice,
+//! not an error.
+//!
 //! # Examples
 //!
 //! ```no_run
 //! use mmap_guard::map_file;
 //!
 //! let data = map_file("large-file.bin").unwrap();
-//! assert!(!data.is_empty());
 //! // data derefs to &[u8] — use it like any byte slice
+//! println!("{} bytes", data.len());
 //! ```
 //!
 //! For CLI tools that accept both file paths and stdin, pass the user-supplied
@@ -31,7 +34,7 @@
 //!
 //! // No manual `if path == "-"` branch needed — `load` handles the dispatch.
 //! let data = load(&path)?;
-//! assert!(!data.is_empty());
+//! println!("{} bytes", data.len());
 //! # Ok::<(), std::io::Error>(())
 //! ```
 //!

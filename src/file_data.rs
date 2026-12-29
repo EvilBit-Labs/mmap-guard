@@ -32,7 +32,7 @@ use memmap2::Mmap;
 ///
 /// let data = map_file("example.bin").unwrap();
 /// let bytes: &[u8] = &data;
-/// println!("first byte: {:#04x}", bytes[0]);
+/// println!("first byte: {:?}", bytes.first());
 /// ```
 #[derive(Debug)]
 #[non_exhaustive]
@@ -43,7 +43,8 @@ pub enum FileData {
     /// lifetime of the map. Always match with `Mapped(..)` for forward
     /// compatibility.
     Mapped(Mmap, File),
-    /// Data loaded into a heap-allocated buffer.
+    /// Data loaded into a heap-allocated buffer (stdin, or an empty file,
+    /// which is never mapped).
     Loaded(Vec<u8>),
 }
 

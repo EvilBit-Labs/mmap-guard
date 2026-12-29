@@ -32,7 +32,7 @@ Please include:
 **In scope:**
 
 - Unsound behavior in the `unsafe` block (use-after-unmap, mutable aliasing)
-- Bypasses of pre-flight safety checks (empty file, permission errors)
+- Bypasses of pre-flight safety checks (advisory lock, zero-size inputs, permission errors)
 - Denial of service via crafted file inputs
 - Path traversal in file path handling
 - Unsafe code in dependencies that affects mmap-guard
@@ -68,7 +68,7 @@ mmap-guard includes several security-focused features:
 
 - **Isolated unsafe boundary**: Exactly one `unsafe` block, fully documented with a `// SAFETY:` comment
 - **Strict linting**: `#![deny(clippy::undocumented_unsafe_blocks)]`, pedantic/nursery/cargo clippy groups, `unwrap_used` denied, `panic` denied
-- **Pre-flight checks**: Empty file detection and permission validation before mapping
+- **Pre-flight checks**: Advisory locking, permission validation, and empty file handling before mapping (an empty file is returned as an empty buffer and is never mapped)
 - **Read-only mappings**: No mutable or writable mappings are created
 - **Dependency auditing**: Regular `cargo audit` and `cargo deny` checks
 - **Automated dependency updates**: Via Dependabot
