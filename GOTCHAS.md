@@ -35,6 +35,7 @@ Referenced from [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md) --
 
 - `FileData` is an opaque struct over a private enum. Its fields are private on purpose: the memory map is only as safe as the advisory lock held by the `File` stored next to it, so nothing outside `file_data.rs` may separate them. Do not add an accessor that hands out the `Mmap` or the `File`, and do not make the inner enum public (that would also put `memmap2::Mmap` back in the public API).
 - Build values with the crate-private `FileData::mapped(mmap, file)` and `FileData::loaded(buf)`. Ask which backing store is in use with `is_mapped()`; there are no public variants to match on.
+- The `compile_fail` doctest on `FileData` is the regression guard for its opacity. nextest does not run doctests, so CI and `just test-ci` also run `cargo test --doc`. Do not drop that step.
 - `FileData` must implement `Debug` (required by `unwrap_err()` in tests and generally expected for public types).
 - Both `Deref<Target=[u8]>` and `AsRef<[u8]>` are implemented -- consumers should use `&*data` or `data.as_ref()` interchangeably.
 

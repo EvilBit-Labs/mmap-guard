@@ -48,17 +48,14 @@ enum Inner {
     /// A read-only memory map, with the file handle that holds its advisory
     /// lock for as long as the map lives.
     Mapped(Mmap, File),
-    /// A heap buffer (stdin, or an empty file, which is never mapped).
     Loaded(Vec<u8>),
 }
 
 impl FileData {
-    /// Wrap a memory map together with the lock-holding file it came from.
     pub(crate) const fn mapped(mmap: Mmap, file: File) -> Self {
         Self(Inner::Mapped(mmap, file))
     }
 
-    /// Wrap a heap buffer.
     pub(crate) const fn loaded(buf: Vec<u8>) -> Self {
         Self(Inner::Loaded(buf))
     }

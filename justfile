@@ -109,6 +109,7 @@ test:
 
 test-ci:
     @{{ mise_exec }} cargo nextest run --workspace --no-capture
+    @{{ mise_exec }} cargo test --workspace --doc
 
 # Run all tests including ignored/slow tests across workspace
 test-all:

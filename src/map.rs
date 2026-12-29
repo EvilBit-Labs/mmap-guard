@@ -328,6 +328,39 @@ mod tests {
         holder
     }
 
+    /// The shared lock lives as long as the mapped data: a writer that asks
+    /// for an exclusive lock is refused until the data is dropped.
+    #[test]
+    fn mapped_data_holds_the_shared_lock_until_dropped() {
+        let mut tmp = NamedTempFile::new().expect("failed to create temp file");
+        tmp.write_all(b"locked while mapped")
+            .expect("failed to write");
+        tmp.flush().expect("failed to flush");
+        let writer = File::open(tmp.path()).expect("failed to open second handle");
+
+        let data = map_file(tmp.path()).expect("map_file failed");
+        assert!(
+            matches!(
+                FileExt::try_lock(&writer),
+                Err(fs4::TryLockError::WouldBlock)
+            ),
+            "an exclusive lock must be refused while the mapped data is alive"
+        );
+
+        drop(data);
+        // Another test may be spawning a child that briefly holds a copy of the
+        // locked descriptor, so give the release a short time to show.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let mut released = FileExt::try_lock(&writer);
+        while matches!(released, Err(fs4::TryLockError::WouldBlock))
+            && std::time::Instant::now() < deadline
+        {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            released = FileExt::try_lock(&writer);
+        }
+        released.expect("the lock must be released when the data is dropped");
+    }
+
     /// An empty file that a writer holds locked may be mid-rewrite, so it must
     /// report contention, not an empty result.
     #[test]
