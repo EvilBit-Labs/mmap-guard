@@ -114,7 +114,7 @@ pub fn load(path: impl AsRef<Path>) -> io::Result<FileData> {
 
 /// Read all of stdin into a heap-allocated buffer.
 ///
-/// Returns [`FileData::Loaded`] containing the complete contents of stdin.
+/// Returns a heap-backed [`FileData`] containing the complete contents of stdin.
 /// This is useful for CLI tools that accept piped input via `-`.
 ///
 /// When callers pass `"-"` to [`load`], it internally calls
@@ -152,7 +152,7 @@ pub fn load(path: impl AsRef<Path>) -> io::Result<FileData> {
 pub fn load_stdin(max_bytes: Option<usize>) -> io::Result<FileData> {
     let mut stdin = io::stdin();
     let buf = read_bounded(&mut stdin, max_bytes)?;
-    Ok(FileData::Loaded(buf))
+    Ok(FileData::loaded(buf))
 }
 
 #[cfg(test)]
@@ -173,10 +173,7 @@ mod tests {
 
         let data = load(tmp.path()).expect("load failed");
         assert_eq!(&*data, b"load test");
-        assert!(
-            matches!(data, FileData::Mapped(..)),
-            "expected Mapped variant for regular file"
-        );
+        assert!(data.is_mapped(), "a regular file must be mapped");
     }
 
     #[test]
@@ -311,12 +308,12 @@ mod tests {
         if let Ok(out_path) = std::env::var("__MMAP_GUARD_STDIN_OUT") {
             let result = load("-");
             match result {
-                Ok(data) if matches!(data, FileData::Loaded(..)) => {
+                Ok(data) if !data.is_mapped() => {
                     fs::write(&out_path, &*data).unwrap();
                     std::process::exit(0);
                 }
                 Ok(data) => {
-                    eprintln!("expected Loaded variant, got: {data:?}");
+                    eprintln!("expected a heap buffer, got: {data:?}");
                     std::process::exit(1);
                 }
                 Err(e) => {
@@ -393,16 +390,17 @@ mod tests {
     }
 
     #[test]
-    fn read_bounded_produces_loaded_variant() {
+    fn read_bounded_produces_heap_backed_data() {
         // Validate the bounded-read path that load("-") delegates to,
         // using a Cursor to avoid dependence on real process stdin.
         let input = b"simulated stdin";
         let mut cursor = Cursor::new(input.as_slice());
 
         let buf = read_bounded(&mut cursor, Some(DEFAULT_STDIN_MAX_BYTES)).unwrap();
-        let data = FileData::Loaded(buf);
+        let data = FileData::loaded(buf);
 
         assert_eq!(&*data, input);
+        assert!(!data.is_mapped());
     }
 
     // --- proptest property tests ---

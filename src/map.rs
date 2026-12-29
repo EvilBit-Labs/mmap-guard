@@ -8,7 +8,7 @@
 //! - The file is opened **read-only** — no mutable aliasing is possible through
 //!   this crate.
 //! - The [`std::fs::File`] handle is kept alive for the lifetime of the
-//!   [`Mmap`] (both are moved into [`FileData::Mapped`]).
+//!   [`Mmap`] (both are moved into the returned [`FileData`]).
 //! - Callers receive `&[u8]` with a lifetime tied to [`FileData`], preventing
 //!   use-after-unmap.
 //!
@@ -28,13 +28,13 @@ use crate::FileData;
 /// Memory-map a file for read-only access.
 ///
 /// Opens the file at `path`, takes a shared advisory lock, then memory-maps it
-/// read-only. Returns [`FileData::Mapped`] for a non-empty file and an empty
-/// [`FileData::Loaded`] for an empty one.
+/// read-only. Returns memory-mapped [`FileData`] for a non-empty file and an
+/// empty heap buffer for an empty one.
 ///
 /// # Empty files
 ///
-/// An empty regular file is not mapped. It returns [`FileData::Loaded`] with
-/// an empty buffer, so the result always dereferences to a valid (possibly
+/// An empty regular file is not mapped. It returns a [`FileData`] holding an
+/// empty heap buffer, so the result always dereferences to a valid (possibly
 /// empty) slice. Lock contention on an empty file still returns `WouldBlock`,
 /// but the returned value does not retain a lock.
 ///
@@ -108,12 +108,12 @@ pub fn map_file(path: impl AsRef<Path>) -> io::Result<FileData> {
     // SAFETY: The file is opened read-only — no mutable aliasing is possible.
     // A shared advisory lock is acquired before mapping to reduce (though not
     // eliminate) the SIGBUS risk from concurrent truncation. Both the `Mmap`
-    // and the lock-owning `File` are moved into `FileData::Mapped`, ensuring
+    // and the lock-owning `File` are moved into the returned `FileData`, ensuring
     // the lock and mapping live and die together. Callers receive `&[u8]` with
     // a lifetime tied to `FileData`, preventing use-after-unmap.
     let mmap = unsafe { Mmap::map(&file)? };
 
-    Ok(FileData::Mapped(mmap, file))
+    Ok(FileData::mapped(mmap, file))
 }
 
 /// Open `path` read-only, without waiting on inputs that are not ready.
@@ -152,7 +152,7 @@ fn load_zero_size(file: &File, metadata: &Metadata, path: &Path) -> io::Result<O
 
     let mut probe = Vec::new();
     match file.take(1).read_to_end(&mut probe) {
-        Ok(0) => Ok(Some(FileData::Loaded(probe))),
+        Ok(0) => Ok(Some(FileData::loaded(probe))),
         // A writer that skipped the lock filled the file after the size check.
         Ok(_) if file.metadata()?.len() > 0 => Ok(None),
         Ok(_) => Err(reject(&"it holds data")),
@@ -185,10 +185,7 @@ mod tests {
 
         let data = map_file(tmp.path()).expect("empty file should succeed");
         assert!(data.is_empty(), "expected zero bytes");
-        assert!(
-            matches!(data, FileData::Loaded(..)),
-            "expected Loaded variant for an empty file"
-        );
+        assert!(!data.is_mapped(), "an empty file must not be mapped");
     }
 
     #[test]
@@ -199,10 +196,7 @@ mod tests {
 
         let data = map_file(tmp.path()).expect("map_file failed");
         assert_eq!(&*data, b"x");
-        assert!(
-            matches!(data, FileData::Mapped(..)),
-            "expected Mapped variant for a non-empty file"
-        );
+        assert!(data.is_mapped(), "a non-empty file must be mapped");
     }
 
     /// `/dev/null` reports size 0 but is not a regular file, so it must not
@@ -291,16 +285,13 @@ mod tests {
     }
 
     #[test]
-    fn map_file_returns_mapped_variant() {
+    fn map_file_returns_mapped_data() {
         let mut tmp = NamedTempFile::new().expect("failed to create temp file");
         tmp.write_all(b"data").expect("failed to write");
         tmp.flush().expect("failed to flush");
 
         let data = map_file(tmp.path()).expect("map_file failed");
-        assert!(
-            matches!(data, FileData::Mapped(..)),
-            "expected Mapped variant"
-        );
+        assert!(data.is_mapped(), "expected memory-mapped data");
     }
 
     #[cfg(unix)]
