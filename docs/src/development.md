@@ -88,4 +88,4 @@ The GitHub Actions CI runs on every push to `main` and on pull requests:
 - **fuzz** — runs fuzzing tests (`fuzz_read_bounded`, `fuzz_map_file`) with nightly Rust. Also runs on merge queue PRs.
 - **compat** — tests Rust version compatibility across stable, stable-2, stable-5, and MSRV 1.85. Also runs on merge queue PRs.
 
-These weekly workflows use `check-success-or-neutral` conditions for merge gating, allowing merges when the checks pass or are skipped.
+For merge gating, Mergify accepts `check-success` or `check-neutral` from each of these weekly workflows. They are skipped on regular PRs, where they gate nothing, and run in the merge queue, where a failure blocks the merge.

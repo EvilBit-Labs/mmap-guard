@@ -16,7 +16,8 @@ queue_rules:
       - check-success = test-cross-platform (macos-latest, macOS)
       - check-success = test-cross-platform (windows-latest, Windows)
       - check-success = coverage
-          # Weekly workflows — block merge if they ran and failed, pass if absent
+      # Weekly workflows — these also run in the merge queue, where each must
+      # succeed or report neutral before the merge
       - or:
           - check-success = fuzz (fuzz_read_bounded)
           - check-neutral = fuzz (fuzz_read_bounded)
@@ -36,9 +37,10 @@ queue_rules:
           - check-success = compat (1.85.0)
           - check-neutral = compat (1.85.0)
 
-# NOTE: The check-success conditions in pull_request_rules duplicate those in
-# queue_rules.merge_conditions. This is intentional defense-in-depth: the rule
-# conditions gate queue entry, while merge_conditions gate the actual merge.
+# NOTE: The CI check-success conditions in the dependabot and dosubot rules
+# duplicate those in queue_rules.merge_conditions. This is intentional
+# defense-in-depth: the rule conditions gate queue entry, while
+# merge_conditions gate the actual merge.
 # If either set is relaxed later, the other still enforces CI requirements.
 pull_request_rules:
   - name: Auto-approve and queue dependabot PRs
