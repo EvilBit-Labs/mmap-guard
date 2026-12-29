@@ -16,7 +16,7 @@
 
 ## mmap hardening (what the safe API guarantees)
 
-- Empty files are not mapped: an empty regular file returns an empty `FileData::Loaded`
+- Empty files are not mapped: an empty regular file returns an empty heap-backed `FileData`
   and never reaches the `unsafe` block. Any other input that reports size 0
   (device, `/proc` file) is rejected with `InvalidInput`.
 - A shared advisory lock is taken via `fs4::FileExt::try_lock_shared()` before

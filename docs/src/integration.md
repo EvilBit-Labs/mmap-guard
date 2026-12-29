@@ -10,7 +10,7 @@ In your crate's `Cargo.toml`:
 
 ```toml
 [dependencies]
-mmap-guard = { version = "0.3", optional = true }
+mmap-guard = { version = "0.4", optional = true }
 
 [features]
 mmap = ["dep:mmap-guard"]
@@ -53,7 +53,7 @@ use std::path::Path;
 use std::io;
 
 fn process_bytes(data: &[u8]) {
-    // Works with both Mapped and Loaded variants
+    // Works whether the data is memory-mapped or on the heap
     println!("processing {} bytes", data.len());
 }
 

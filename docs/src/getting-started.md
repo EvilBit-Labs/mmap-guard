@@ -6,7 +6,7 @@ Add `mmap-guard` to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-mmap-guard = "0.3"
+mmap-guard = "0.4"
 ```
 
 ## Quick Start
@@ -56,9 +56,9 @@ fn main() -> std::io::Result<()> {
 
 ## The `FileData` Type
 
-[`FileData`](https://docs.rs/mmap-guard/latest/mmap_guard/enum.FileData.html) is an enum with two variants:
+[`FileData`](https://docs.rs/mmap-guard/latest/mmap_guard/) is an opaque type with two possible backing stores:
 
-- **`Mapped`** — zero-copy memory-mapped data; the original file descriptor is retained to hold a shared advisory lock for the lifetime of the mapping. The advisory lock mitigates (but does not eliminate) the risk of SIGBUS from concurrent file truncation, since non-cooperating processes may ignore advisory locks.
-- **`Loaded`** — heap-allocated buffer (used for stdin, and for an empty file)
+- **Memory-mapped** — zero-copy memory-mapped data; the original file descriptor is retained to hold a shared advisory lock for the lifetime of the mapping. The advisory lock mitigates (but does not eliminate) the risk of SIGBUS from concurrent file truncation, since non-cooperating processes may ignore advisory locks.
+- **Heap buffer** — heap-allocated buffer (used for stdin, and for an empty file)
 
-Both variants implement `Deref<Target = [u8]>` and `AsRef<[u8]>`, so you can use `FileData` anywhere a `&[u8]` is expected without caring which variant is in use.
+`FileData` implements `Deref<Target = [u8]>` and `AsRef<[u8]>`, so you can use it anywhere a `&[u8]` is expected without caring which backing store is in use. When you do need to know, call `is_mapped()`. The backing store itself is private, so the lock cannot be dropped while the mapping is still in use.

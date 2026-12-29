@@ -29,7 +29,7 @@ reviews:
     poem: true
     labeling_instructions:
         - label: "mmap"
-          instructions: "Apply when changes involve memory mapping, FileData enum, or the unsafe block wrapping memmap2"
+          instructions: "Apply when changes involve memory mapping, the FileData type, or the unsafe block wrapping memmap2"
         - label: "io"
           instructions: "Apply when changes involve file I/O, stdin loading, or the load/load_stdin functions"
         - label: "safety"

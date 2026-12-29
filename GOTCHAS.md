@@ -31,10 +31,10 @@ Referenced from [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md) --
 - `cargo doc --document-private-items` is used in CI. Links to private modules (e.g., `[`map`]`) will error because they resolve only with `--document-private-items` but break without it. Link to public items instead (e.g., `[`map_file`]`).
 - Redundant explicit link targets (e.g., `[`map_file`](crate::map_file)`) are denied. Let rustdoc resolve intra-doc links automatically.
 
-## FileData Enum
+## FileData
 
-- `FileData` is `#[non_exhaustive]` -- match arms must include a wildcard. Adding a variant is a non-breaking change.
-- `FileData::Mapped(Mmap, File)` carries both the memory map and the file handle (for advisory locking). Use `..` in `matches!` patterns (e.g., `matches!(data, FileData::Mapped(..))`), not `_`.
+- `FileData` is an opaque struct over a private enum. Its fields are private on purpose: the memory map is only as safe as the advisory lock held by the `File` stored next to it, so nothing outside `file_data.rs` may separate them. Do not add an accessor that hands out the `Mmap` or the `File`, and do not make the inner enum public (that would also put `memmap2::Mmap` back in the public API).
+- Build values with the crate-private `FileData::mapped(mmap, file)` and `FileData::loaded(buf)`. Ask which backing store is in use with `is_mapped()`; there are no public variants to match on.
 - `FileData` must implement `Debug` (required by `unwrap_err()` in tests and generally expected for public types).
 - Both `Deref<Target=[u8]>` and `AsRef<[u8]>` are implemented -- consumers should use `&*data` or `data.as_ref()` interchangeably.
 
@@ -65,12 +65,12 @@ Referenced from [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md) --
 
 - `fs4::FileExt::try_lock_shared()` (fs4 1.x) returns `Result<(), fs4::TryLockError>` -- `Ok(())` means the lock was acquired, `Err(TryLockError::WouldBlock)` means contention, and `Err(TryLockError::Error(io))` is a genuine I/O failure. Match all three. (fs4 0.x returned `Result<bool>` from `fs4::fs_std::FileExt`; the trait moved to the crate root and the return type changed in 1.0.)
 - Advisory locks belong to the file handle that took them, so two handles on one file contend even inside a single process (Linux, macOS and Windows). Lock contention tests hold an exclusive lock through a second `File` in the test itself; no subprocess is needed. (An earlier note here claimed same-process locks do not conflict on macOS. That was wrong.)
-- Empty files are never memory-mapped -- `map_file()` returns `Ok(FileData::Loaded(vec![]))` for an empty regular file, the same as empty stdin. So `map_file()` does not always return `Mapped`, and callers must check `is_empty()` before indexing.
+- Empty files are never memory-mapped -- `map_file()` returns a heap-backed `FileData` with an empty buffer for an empty regular file, the same as empty stdin. So `map_file()` does not always return mapped data (`is_mapped()` is `false` here), and callers must check `is_empty()` before indexing.
 - The size check runs **after** the advisory lock, so a file a writer locked before truncating it reports `WouldBlock`, not empty. Do not move it back before the lock.
 - An input that reports size 0 but is not an empty regular file (device, Linux `/proc` file) returns `InvalidInput`. An input that does not support advisory locks (a pipe or FIFO on macOS) fails earlier, at the lock, with the OS error.
 - On Unix `map_file()` opens with `O_NONBLOCK` (the reason for the Unix-only `libc` dependency). Without it, opening a FIFO with no writer waits forever, and the zero-size probe waits on streaming pseudo-files such as `/proc/kmsg`. Regular files ignore the flag. Do not remove it. The regular-file check plus a one-byte probe read exist so that data is never silently dropped; do not simplify them to a bare `len() == 0` test.
 - SIGBUS from concurrent file truncation is a **known, documented limitation** -- it cannot be fully prevented: the advisory lock only binds processes that also take it. It is explicitly out of scope for security reports (see SECURITY.md).
-- `map_file()` acquires a shared advisory lock via `fs4::FileExt::try_lock_shared()` before the size check and the mapping. Lock contention returns `WouldBlock`. For a non-empty file the lock is held by the `File` inside `FileData::Mapped` and released on drop; an empty file's `Loaded` result holds no lock.
+- `map_file()` acquires a shared advisory lock via `fs4::FileExt::try_lock_shared()` before the size check and the mapping. Lock contention returns `WouldBlock`. For a non-empty file the lock is held by the `File` inside the mapped `FileData` and released on drop; an empty file's heap-backed result holds no lock.
 
 ## Fuzzing
 

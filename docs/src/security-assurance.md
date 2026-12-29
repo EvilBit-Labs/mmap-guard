@@ -28,7 +28,7 @@ mmap-guard is a safe wrapper around `memmap2::Mmap::map()` that isolates the sin
 
 - **Host system**: The machine running mmap-guard
 - **Mapped file contents**: Data being mapped (may be sensitive)
-- **File descriptors**: OS resources held by `FileData::Mapped`
+- **File descriptors**: OS resources held by a memory-mapped `FileData`
 
 ### 2.2 Threat Actors
 
@@ -62,9 +62,9 @@ flowchart TD
     subgraph mmap-guard["mmap-guard (Trusted Zone)"]
         PF["Open<br/>exists, permissions"]
         AL["Advisory Locking<br/>fs4 try_lock_shared"]
-        SZ["Size Check<br/>empty file: Loaded; other zero-size: InvalidInput"]
+        SZ["Size Check<br/>empty file: heap buffer; other zero-size: InvalidInput"]
         UB["Unsafe Boundary<br/>single Mmap::map() call"]
-        FD["FileData<br/>Mapped: Mmap + File; Loaded: Vec"]
+        FD["FileData (opaque)<br/>Mmap + File, or Vec"]
     end
 
     FP -- "path" --> PF
@@ -92,7 +92,7 @@ All data crossing the trust boundary (file paths, file contents) is treated as u
 | **Open design**                 | Fully open source (Apache-2.0). Security does not depend on obscurity. All safety mechanisms are publicly documented.                                                                                                                                                                  |
 | **Separation of privilege**     | `map.rs` (unsafe boundary) and `load.rs` (convenience layer) are separate modules with distinct responsibilities.                                                                                                                                                                      |
 | **Least privilege**             | Read-only mappings only. No mutable or writable mappings are created. No write, execute, or network capabilities.                                                                                                                                                                      |
-| **Least common mechanism**      | No shared mutable state. Each `FileData::Mapped` instance owns its own file descriptor and advisory lock; `Loaded` owns only its buffer.                                                                                                                                               |
+| **Least common mechanism**      | No shared mutable state. Each memory-mapped `FileData` owns its own file descriptor and advisory lock; a heap-backed one owns only its buffer.                                                                                                                                         |
 | **Psychological acceptability** | Standard `io::Result` error handling. Familiar `Deref<Target=[u8]>` API. Consumers treat `FileData` as `&[u8]` without caring about the backing storage.                                                                                                                               |
 
 ## 5. The Unsafe Boundary
@@ -109,32 +109,32 @@ The crate enforces:
 
 The safety of `memmap2::Mmap::map()` relies on these conditions, all of which mmap-guard upholds:
 
-| Invariant                   | How It's Upheld                                                                                                  |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| File opened read-only       | `File::open()` opens in read-only mode                                                                           |
-| File descriptor stays alive | `File` is kept alive inside `FileData::Mapped` for the full mapping lifetime                                     |
-| No use-after-unmap          | `&[u8]` lifetime is tied to `FileData` via `Deref`                                                               |
-| No mutable aliasing         | Only read-only mappings are created                                                                              |
-| Advisory lock held          | `fs4::FileExt::try_lock_shared` is called before mapping; the lock-owning `File` lives inside `FileData::Mapped` |
+| Invariant                   | How It's Upheld                                                                                                         |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| File opened read-only       | `File::open()` opens in read-only mode                                                                                  |
+| File descriptor stays alive | `File` is kept alive in a private field of `FileData` for the full mapping lifetime                                     |
+| No use-after-unmap          | `&[u8]` lifetime is tied to `FileData` via `Deref`                                                                      |
+| No mutable aliasing         | Only read-only mappings are created                                                                                     |
+| Advisory lock held          | `fs4::FileExt::try_lock_shared` is called before mapping; the lock-owning `File` lives in a private field of `FileData` |
 
 ## 6. Common Weakness Countermeasures
 
 ### 6.1 CWE/SANS Top 25
 
-| CWE     | Weakness                  | Countermeasure                                                                                                                                                                        | Status              |
-| ------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
-| CWE-416 | Use after free            | Rust ownership system prevents use-after-free at compile time. `Mmap` and `File` are co-located in `FileData::Mapped`, ensuring the mapping and file descriptor are dropped together. | Mitigated           |
-| CWE-476 | NULL pointer dereference  | Rust's `Option` type eliminates null pointer dereferences at compile time.                                                                                                            | Mitigated           |
-| CWE-125 | Out-of-bounds read        | Memory-mapped regions have a known size derived from `File::metadata()`. `Deref` returns a slice with correct bounds.                                                                 | Mitigated           |
-| CWE-22  | Path traversal            | Read-only access only. Paths are resolved by `std::fs::File::open()` with no path construction from file contents.                                                                    | Mitigated           |
-| CWE-20  | Improper input validation | Pre-flight checks validate file existence, non-zero size, and permissions before the `unsafe` call.                                                                                   | Mitigated           |
-| CWE-400 | Resource exhaustion       | Zero-size pre-check prevents zero-length mapping. `try_lock_shared` returns `WouldBlock` instead of blocking indefinitely.                                                            | Mitigated           |
-| CWE-190 | Integer overflow          | File size comes from OS metadata via `std::fs::Metadata::len()`, which returns `u64`. No manual arithmetic on sizes.                                                                  | Mitigated           |
-| CWE-362 | Race condition (TOCTOU)   | Advisory lock acquired before the size check and mmap call reduces the window. Fully preventing TOCTOU requires OS-level guarantees beyond advisory locking.                          | Partially mitigated |
-| CWE-787 | Out-of-bounds write       | Not applicable -- only read-only mappings are created. No writes to mapped memory.                                                                                                    | N/A                 |
-| CWE-78  | OS command injection      | Not applicable -- no shell invocation or command execution.                                                                                                                           | N/A                 |
-| CWE-89  | SQL injection             | Not applicable -- no database.                                                                                                                                                        | N/A                 |
-| CWE-79  | XSS                       | Not applicable -- no web output.                                                                                                                                                      | N/A                 |
+| CWE     | Weakness                  | Countermeasure                                                                                                                                                                                                                     | Status              |
+| ------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| CWE-416 | Use after free            | Rust ownership system prevents use-after-free at compile time. `Mmap` and `File` are co-located in private fields of `FileData` and cannot be separated by callers, ensuring the mapping and file descriptor are dropped together. | Mitigated           |
+| CWE-476 | NULL pointer dereference  | Rust's `Option` type eliminates null pointer dereferences at compile time.                                                                                                                                                         | Mitigated           |
+| CWE-125 | Out-of-bounds read        | Memory-mapped regions have a known size derived from `File::metadata()`. `Deref` returns a slice with correct bounds.                                                                                                              | Mitigated           |
+| CWE-22  | Path traversal            | Read-only access only. Paths are resolved by `std::fs::File::open()` with no path construction from file contents.                                                                                                                 | Mitigated           |
+| CWE-20  | Improper input validation | Pre-flight checks validate file existence, non-zero size, and permissions before the `unsafe` call.                                                                                                                                | Mitigated           |
+| CWE-400 | Resource exhaustion       | Zero-size pre-check prevents zero-length mapping. `try_lock_shared` returns `WouldBlock` instead of blocking indefinitely.                                                                                                         | Mitigated           |
+| CWE-190 | Integer overflow          | File size comes from OS metadata via `std::fs::Metadata::len()`, which returns `u64`. No manual arithmetic on sizes.                                                                                                               | Mitigated           |
+| CWE-362 | Race condition (TOCTOU)   | Advisory lock acquired before the size check and mmap call reduces the window. Fully preventing TOCTOU requires OS-level guarantees beyond advisory locking.                                                                       | Partially mitigated |
+| CWE-787 | Out-of-bounds write       | Not applicable -- only read-only mappings are created. No writes to mapped memory.                                                                                                                                                 | N/A                 |
+| CWE-78  | OS command injection      | Not applicable -- no shell invocation or command execution.                                                                                                                                                                        | N/A                 |
+| CWE-89  | SQL injection             | Not applicable -- no database.                                                                                                                                                                                                     | N/A                 |
+| CWE-79  | XSS                       | Not applicable -- no web output.                                                                                                                                                                                                   | N/A                 |
 
 ### 6.2 OWASP Top 10 (where applicable)
 
@@ -157,13 +157,13 @@ This is inherent to memory-mapped I/O and **cannot be fully prevented**. It is e
 
 ### Mitigation
 
-mmap-guard acquires a cooperative shared advisory lock via `fs4::FileExt::try_lock_shared` before creating the mapping. This is advisory only -- it relies on other processes cooperating. The lock and mapping lifetimes are coupled through `FileData::Mapped(Mmap, File)`.
+mmap-guard acquires a cooperative shared advisory lock via `fs4::FileExt::try_lock_shared` before creating the mapping. This is advisory only -- it relies on other processes cooperating. The lock and mapping lifetimes are coupled inside `FileData`, whose fields are private.
 
 For applications needing stronger guarantees:
 
 1. **Advisory locking** -- rely on mmap-guard's built-in shared lock (cooperative)
 2. **Signal handling** -- install a `SIGBUS` handler that can recover gracefully (complex and platform-specific)
-3. **Copy-on-read** -- for small files, prefer `std::fs::read()` via the `FileData::Loaded` path
+3. **Copy-on-read** -- for small files, prefer `std::fs::read()` instead of mapping
 
 ## 8. Supply Chain Security
 

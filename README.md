@@ -39,7 +39,7 @@ Add to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-mmap-guard = "0.3"
+mmap-guard = "0.4"
 ```
 
 ### Usage
@@ -77,8 +77,8 @@ graph TD
     map_file["map_file()"] --> unsafe["unsafe { Mmap::map() }"]
     map_file -->|empty file| FileData
     unsafe --> FileData["FileData<br/>Deref#lt;Target=[u8]#gt;"]
-    FileData --- Mapped["Mapped(Mmap, File)"]
-    FileData --- Loaded["Loaded(Vec#lt;u8#gt;)"]
+    FileData --- Mapped["private: memory map + lock-holding file"]
+    FileData --- Loaded["private: heap buffer"]
 ```
 
 | Module             | Purpose                                                               |
@@ -86,7 +86,7 @@ graph TD
 | `src/lib.rs`       | Crate-level docs, re-exports public API                               |
 | `src/map.rs`       | `map_file()` with lock and size pre-checks; the single `unsafe` block |
 | `src/load.rs`      | `load()` routes `"-"` to `load_stdin()`, others to `map_file()`       |
-| `src/file_data.rs` | `FileData` enum (`Mapped(Mmap, File)` / `Loaded`), `Deref`, `AsRef`   |
+| `src/file_data.rs` | Opaque `FileData` type (map or heap buffer), `Deref`, `AsRef`         |
 
 ## What It Does NOT Do
 
@@ -100,7 +100,7 @@ This crate contains exactly **one** `unsafe` block — the call to `memmap2::Mma
 
 - File opened read-only (`File::open()`)
 - Shared advisory lock acquired via `fs4` before mapping — contention returns `io::ErrorKind::WouldBlock`
-- File descriptor and lock held through ownership in `FileData::Mapped(Mmap, File)` — released on drop
+- File descriptor and lock held through ownership inside `FileData`, whose fields are private so the two cannot be separated — released on drop
 - No mutable aliasing (read-only mappings only)
 - `#![deny(clippy::undocumented_unsafe_blocks)]` enforced
 

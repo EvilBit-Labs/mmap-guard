@@ -98,7 +98,7 @@ mmap-guard is a thin library with four source files:
 | `src/lib.rs`       | Crate-level docs, re-exports public API                               |
 | `src/map.rs`       | `map_file()` with lock and size pre-checks; the single `unsafe` block |
 | `src/load.rs`      | `load()` routes `"-"` to `load_stdin()`, others to `map_file()`       |
-| `src/file_data.rs` | `FileData` enum (`Mapped(Mmap, File)` / `Loaded`), `Deref`, `AsRef`   |
+| `src/file_data.rs` | Opaque `FileData` type (map or heap buffer), `Deref`, `AsRef`         |
 
 See [Architecture Documentation](docs/src/architecture.md) for details.
 

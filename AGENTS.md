@@ -60,13 +60,13 @@ Pre-commit is configured (`.pre-commit-config.yaml`) and runs on commit:
 
 - `.github/CODEOWNERS` assigns `@unclesp1d3r` as reviewer for `*.rs` files only (not `Cargo.toml`/`Cargo.lock`, to avoid blocking dependabot).
 - Mergify merge queue is enabled for bot PRs (dependabot, dosubot, release-plz). Human PRs are not auto-queued.
-- `FileData` has a compile-time `Send + Sync` assertion (const block in `file_data.rs`) -- do not remove it; it guards against regressions if variant types change.
+- `FileData` has a compile-time `Send + Sync` assertion (const block in `file_data.rs`) -- do not remove it; it guards against regressions if the backing-store types change.
 - All public functions (`map_file`, `load`, `load_stdin`) carry `#[must_use]` -- maintain this for any new public API.
 
 The crate is a thin library with four source files:
 
 - `src/lib.rs` — crate-level docs, re-exports public API
-- `src/file_data.rs` — `FileData` enum (`Mapped(Mmap, File)` | `Loaded(Vec<u8>)`), `Deref<Target=[u8]>`, `AsRef<[u8]>`
+- `src/file_data.rs` — opaque `FileData` struct over a private enum (map + lock-holding `File`, or `Vec<u8>`), `is_mapped()`, `Deref<Target=[u8]>`, `AsRef<[u8]>`
 - `src/map.rs` — `map_file()` with advisory lock and pre-flight size check; contains the single `unsafe` block
 - `src/load.rs` — `load()` routes `"-"` to `load_stdin(Some(1 GiB))`; other paths to `map_file()`. `load_stdin(max_bytes)` reads stdin into a heap buffer with optional byte cap
 
