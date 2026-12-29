@@ -22,7 +22,7 @@ Tests are co-located with their source modules using `#[cfg(test)]` blocks:
 
 | Module         | Tests                                                                                                                         |
 | -------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `file_data.rs` | `Deref`/`AsRef` impls, empty variant                                                                                          |
+| `file_data.rs` | `Deref`/`AsRef` impls, `is_mapped()`, empty data                                                                              |
 | `map.rs`       | Successful mapping, empty file handling, zero-size device rejection, missing file                                             |
 | `load.rs`      | File loading via mmap, stdin handling with byte caps, path resolution (`"-"` routing), empty file result, missing file errors |
 
@@ -101,7 +101,7 @@ When adding tests, follow these patterns:
    - `InvalidInput` for a zero-size input that is not an empty regular file
    - `InvalidData` when stdin exceeds `max_bytes` limit in `load_stdin`
    - `WouldBlock` for advisory lock contention from `map_file`
-4. Check the correct `FileData` variant is returned (`Mapped` vs `Loaded`)
+4. Check the correct backing store is returned (`is_mapped()`)
 
 ### Testing Lock Contention
 

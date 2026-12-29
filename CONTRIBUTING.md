@@ -98,7 +98,7 @@ mmap-guard is a thin library with four source files:
 | `src/lib.rs`       | Crate-level docs, re-exports public API                               |
 | `src/map.rs`       | `map_file()` with lock and size pre-checks; the single `unsafe` block |
 | `src/load.rs`      | `load()` routes `"-"` to `load_stdin()`, others to `map_file()`       |
-| `src/file_data.rs` | `FileData` enum (`Mapped(Mmap, File)` / `Loaded`), `Deref`, `AsRef`   |
+| `src/file_data.rs` | Opaque `FileData` type (map or heap buffer), `Deref`, `AsRef`         |
 
 See [Architecture Documentation](docs/src/architecture.md) for details.
 
@@ -127,7 +127,7 @@ See [Architecture Documentation](docs/src/architecture.md) for details.
 
 Before submitting changes, ensure:
 
-1. **All tests pass**: `cargo nextest run`
+1. **All tests pass**: `cargo nextest run` and `cargo test --doc`
 2. **No clippy warnings**: `cargo clippy -- -D warnings`
 3. **Code is formatted**: `cargo fmt`
 4. **Documentation builds**: `cargo doc --no-deps`
@@ -276,7 +276,7 @@ Brief description of changes
 How were these changes tested?
 
 ## Checklist
-- [ ] Tests pass (`cargo nextest run`)
+- [ ] Tests pass (`cargo nextest run` and `cargo test --doc`)
 - [ ] No clippy warnings (`cargo clippy -- -D warnings`)
 - [ ] Code formatted (`cargo fmt`)
 - [ ] Documentation updated

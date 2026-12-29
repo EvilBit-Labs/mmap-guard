@@ -6,7 +6,7 @@ This file provides guidance to AI coding assistants when working with code in th
 
 ## Project Overview
 
-`mmap-guard` is a Rust library that wraps `memmap2::Mmap::map()` behind a safe API, so downstream crates can use `#![forbid(unsafe_code)]` while still benefiting from zero-copy file access. See KICKOFF.md for the full design spec and API sketch.
+`mmap-guard` is a Rust library that wraps `memmap2::Mmap::map()` behind a safe API, so downstream crates can use `#![forbid(unsafe_code)]` while still benefiting from zero-copy file access.
 
 The core motivation is **isolation**: by centralizing the unsafe boundary in a single, focused crate, we can concentrate testing, fuzzing, and hardening efforts on that one point. This library should provide all reasonable protections against common mmap threats (SIGBUS from truncation, zero-size inputs, permission errors) so consumers don't have to reason about them.
 
@@ -60,13 +60,13 @@ Pre-commit is configured (`.pre-commit-config.yaml`) and runs on commit:
 
 - `.github/CODEOWNERS` assigns `@unclesp1d3r` as reviewer for `*.rs` files only (not `Cargo.toml`/`Cargo.lock`, to avoid blocking dependabot).
 - Mergify merge queue is enabled for bot PRs (dependabot, dosubot, release-plz). Human PRs are not auto-queued.
-- `FileData` has a compile-time `Send + Sync` assertion (const block in `file_data.rs`) -- do not remove it; it guards against regressions if variant types change.
+- `FileData` has a compile-time `Send + Sync` assertion (const block in `file_data.rs`) -- do not remove it; it guards against regressions if the backing-store types change.
 - All public functions (`map_file`, `load`, `load_stdin`) carry `#[must_use]` -- maintain this for any new public API.
 
 The crate is a thin library with four source files:
 
 - `src/lib.rs` — crate-level docs, re-exports public API
-- `src/file_data.rs` — `FileData` enum (`Mapped(Mmap, File)` | `Loaded(Vec<u8>)`), `Deref<Target=[u8]>`, `AsRef<[u8]>`
+- `src/file_data.rs` — opaque `FileData` struct over a private enum (map + lock-holding `File`, or `Vec<u8>`), `is_mapped()`, `Deref<Target=[u8]>`, `AsRef<[u8]>`
 - `src/map.rs` — `map_file()` with advisory lock and pre-flight size check; contains the single `unsafe` block
 - `src/load.rs` — `load()` routes `"-"` to `load_stdin(Some(1 GiB))`; other paths to `map_file()`. `load_stdin(max_bytes)` reads stdin into a heap buffer with optional byte cap
 
@@ -124,7 +124,7 @@ The `__fuzz` feature exposes `read_bounded` (normally private) as `#[doc(hidden)
 All dev workflows use `just` (see `justfile`):
 
 - `just ci-check` — full local CI parity (fmt, clippy, test, audit, coverage)
-- `just test` / `just test-ci` — run nextest
+- `just test` / `just test-ci` — run nextest, then doctests (`cargo test --doc`; nextest skips them)
 - `just coverage` / `just coverage-check` — llvm-cov (85% threshold)
 - `just lint` — fmt + clippy + actionlint + markdownlint
 - `just audit` / `just deny` — security checks

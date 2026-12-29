@@ -25,15 +25,15 @@ Crate root. Sets `#![deny(clippy::undocumented_unsafe_blocks)]` and re-exports t
 
 ### `file_data.rs`
 
-Defines the `FileData` enum — the unified type returned by all public functions. Both variants (`Mapped` and `Loaded`) deref to `&[u8]`.
+Defines `FileData` — the opaque type returned by all public functions. It wraps a private enum holding either a memory map with its lock-holding file, or a heap buffer. Both deref to `&[u8]`, and `is_mapped()` reports which is in use.
 
 ### `map.rs`
 
-Contains `map_file()` and the **single `unsafe` block** in the crate. Acquires a shared advisory lock (via `fs4`) before mapping, which mitigates SIGBUS from concurrent truncation when cooperating processes also use advisory locks. An empty regular file skips the mapping and is returned as an empty `FileData::Loaded`; any other input that reports a size of zero is rejected.
+Contains `map_file()` and the **single `unsafe` block** in the crate. Acquires a shared advisory lock (via `fs4`) before mapping, which mitigates SIGBUS from concurrent truncation when cooperating processes also use advisory locks. An empty regular file skips the mapping and is returned as an empty heap-backed `FileData`; any other input that reports a size of zero is rejected.
 
 ### `load.rs`
 
-Convenience layer. `load()` routes `"-"` to `load_stdin(Some(1 GiB))` for stdin, and delegates all other paths to `map_file()`. `load_stdin(max_bytes)` reads stdin into a heap buffer and returns `FileData::Loaded`; passing `None` removes the cap.
+Convenience layer. `load()` routes `"-"` to `load_stdin(Some(1 GiB))` for stdin, and delegates all other paths to `map_file()`. `load_stdin(max_bytes)` reads stdin into a heap buffer and returns it as a `FileData`; passing `None` removes the cap.
 
 ## Dependency Graph
 

@@ -6,9 +6,9 @@
 //!
 //! # Overview
 //!
-//! This crate provides [`FileData`], an enum that transparently holds either a
-//! memory-mapped file or a heap-allocated buffer. Both variants deref to `&[u8]`,
-//! so consumers never need to know which backing store is in use.
+//! This crate provides [`FileData`], an opaque type that transparently holds
+//! either a memory-mapped file or a heap-allocated buffer. Both deref to
+//! `&[u8]`, so consumers never need to know which backing store is in use.
 //!
 //! Empty input is valid: an empty file or an empty stdin yields an empty slice,
 //! not an error.
@@ -44,8 +44,8 @@
 //! # Safety
 //!
 //! This crate contains exactly **one** `unsafe` block: the call to
-//! [`memmap2::Mmap::map()`]. See the [`map_file`] documentation for the full
-//! safety argument.
+//! [`memmap2::Mmap::map()`]. See [`map_file`] for the known limitations; the
+//! safety argument is the `// SAFETY:` comment on that call in `src/map.rs`.
 //!
 //! # Known Limitations
 //!

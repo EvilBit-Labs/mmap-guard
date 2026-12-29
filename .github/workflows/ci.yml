@@ -53,6 +53,10 @@ jobs:
             - name: Run tests (all features)
               run: cargo nextest run --all-features
 
+            # nextest does not run doctests; the compile_fail one guards FileData's opacity
+            - name: Run doctests
+              run: cargo test --doc --all-features
+
             - name: Build release
               run: cargo build --release --all-features
 
@@ -81,6 +85,7 @@ jobs:
                   github_token: ${{ secrets.GITHUB_TOKEN }}
 
             - run: cargo nextest run --all-features
+            - run: cargo test --doc --all-features
             - run: cargo build --release --all-features
 
     coverage:
